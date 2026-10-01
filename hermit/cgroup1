@@ -1,0 +1,7 @@
+=== cgroup ===
+12288
+low 0
+high 0
+max 8
+oom 0
+oom_kill 0
