@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+set -euo pipefail
 sudo swapoff /dev/nullb0 2>/dev/null || true
 sudo modprobe -r null_blk 2>/dev/null || true
 

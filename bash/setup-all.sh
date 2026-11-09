@@ -1,8 +1,20 @@
-sudo ./disable-smt.sh
-sudo ./set-cpu-preference.sh
-sudo ./disable-cpu-irq.sh
-# sudo ./setup-nullblk.sh
-sudo ./manage-khugepaged.sh disable
-sudo ./setup-cgroup.sh
+#!/usr/bin/env bash
+# Prepare the host for the THP/Hermit experiments, then verify it.
+#   sudo bash/setup-all.sh
+set -euo pipefail
 
-sudo ./verify-environment-setup.sh --cpus 0-7
+if [[ $EUID -ne 0 ]]; then
+    echo "Error: run as root: sudo $0" >&2
+    exit 1
+fi
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+
+./disable-smt.sh
+./set-cpu-preference.sh
+./disable-cpu-irq.sh
+# ./setup-nullblk.sh
+./manage-khugepaged.sh disable
+./setup-cgroup.sh
+
+./verify-environment-setup.sh --cpus 0-7

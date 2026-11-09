@@ -21,7 +21,7 @@ def parse_args():
     parser.add_argument(
         "files",
         nargs="*",
-        help="Summary CSV file paths or glob patterns (e.g. ./bfs_results_*/summary.csv). "
+        help="Summary CSV file paths or glob patterns (e.g. ./bfs_results/*/summary.csv). "
              "If omitted, scans automatically for summaries in the current directory.",
     )
     parser.add_argument(
@@ -44,7 +44,7 @@ def parse_args():
         "--metric",
         choices=["trials", "elapsed"],
         default="trials",
-        help="Throughput calculation base: 'trials' (mean warm trial execution time) or 'elapsed' (sum of warm trial times). Default: trials",
+        help="Throughput calculation base: 'trials' (median warm trial execution time) or 'elapsed' (sum of warm trial times). Default: trials",
     )
     return parser.parse_args()
 
@@ -104,7 +104,7 @@ def load_and_process_summary(file_path, drop_cold_start=1, metric="trials"):
             
             if len(warm_times) > 0 and np.median(warm_times) > 0:
                 if metric == "trials":
-                    # Throughput = 3600 / Mean_Warm_Trial_Time (operations per hour)
+                    # Throughput = 3600 / Median_Warm_Trial_Time (operations per hour)
                     tp = 3600.0 / np.median(warm_times)
                 else:
                     # Elapsed warm time throughput

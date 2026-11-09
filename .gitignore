@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+
+# Profiler output
+perf.data
+perf.data.old
+perf_*.data
+perf_*.data.old
+
+# Build artefacts
+*.o
+*.ko
+benchmark/exp1-swap-microbench/src/swap_bench
+benchmark/exp1-swap-microbench/src/swap_bench_omp
+benchmark/exp1-swap-microbench/src/fragment_swap
+hermit/hermit_test

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 01_disable_smt.sh - Disables SMT / Hyper-Threading in the kernel
+# disable-smt.sh - Disables SMT / Hyper-Threading in the kernel
 set -euo pipefail
 
 if [[ $EUID -ne 0 ]]; then
@@ -7,7 +7,7 @@ if [[ $EUID -ne 0 ]]; then
     exit 1
 fi
 
-echo "=== [1/5] Configuring SMT / Hyper-Threading ==="
+echo "=== Configuring SMT / Hyper-Threading ==="
 
 if [[ -f /sys/devices/system/cpu/smt/control ]]; then
     CURRENT_STATE=$(cat /sys/devices/system/cpu/smt/control)

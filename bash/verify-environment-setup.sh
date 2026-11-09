@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 #
-# verify_experiment_env.sh
+# verify-environment-setup.sh
 # Verifies system configuration against Section 4.1 "General Experimental Setup"
 #
 # Usage:
-#   sudo ./verify_experiment_env.sh [--cpus <isolated_cpus>] [--cgroup <cgroup_path>]
+#   sudo ./verify-environment-setup.sh [--cpus <isolated_cpus>] [--cgroup <cgroup_path>]
 # Example:
-#   sudo ./verify_experiment_env.sh --cpus 2-7 --cgroup /sys/fs/cgroup/benchmark
+#   sudo ./verify-environment-setup.sh --cpus 2-7 --cgroup /sys/fs/cgroup/benchmark
 
 set -uo pipefail
 

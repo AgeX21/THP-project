@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 03_setup_irqs.sh - Steers all IRQs to housekeeping cores (8-55) on a 56-core server
+# disable-cpu-irq.sh - Steers all IRQs to housekeeping cores (8-55) on a 56-core server
 set -euo pipefail
 
 if [[ $EUID -ne 0 ]]; then
@@ -7,7 +7,7 @@ if [[ $EUID -ne 0 ]]; then
     exit 1
 fi
 
-echo "=== [3/5] Configuring Hardware IRQ Affinity (56-Core Setup) ==="
+echo "=== Configuring Hardware IRQ Affinity (56-Core Setup) ==="
 
 # 1. Stop and mask Ubuntu's default irqbalance service
 if systemctl is-active --quiet irqbalance; then

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 #
-# manage_khugepaged.sh
+# manage-khugepaged.sh
 # Enables, disables, or tunes khugepaged and transparent huge pages.
 #
 # Usage:
-#   sudo ./manage_khugepaged.sh disable [--thp-mode never|madvise]
-#   sudo ./manage_khugepaged.sh enable  [--thp-mode always|madvise] [--sleep-ms <ms>] 
+#   sudo ./manage-khugepaged.sh disable [--thp-mode never|madvise]
+#   sudo ./manage-khugepaged.sh enable  [--thp-mode always|madvise] [--sleep-ms <ms>] 
 #                                       [--pages <num>] [--max-swap <0-511>] [--defrag 0|1]
-#   sudo ./manage_khugepaged.sh status
+#   sudo ./manage-khugepaged.sh status
 #
 
 set -euo pipefail

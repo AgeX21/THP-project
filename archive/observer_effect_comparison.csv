@@ -1,0 +1,13 @@
+config,metric,bare,instrumented,delta_pct
+4k_private,cycles,2336588879,3081795281,+31.89%
+4k_private,instructions,1452461134,2675845662,+84.23%
+4k_private,L1-icache-load-misses,7697393,63131409,+720.17%
+4k_shared,cycles,2385123506,3101372785,+30.03%
+4k_shared,instructions,1506607789,2710395824,+79.90%
+4k_shared,L1-icache-load-misses,8007418,51784123,+546.70%
+thp_private,cycles,2870390627,3142479172,+9.48%
+thp_private,instructions,1783112342,2722495040,+52.68%
+thp_private,L1-icache-load-misses,9703360,62905835,+548.29%
+thp_shared,cycles,2860456497,3128594067,+9.37%
+thp_shared,instructions,1795889995,2725501433,+51.76%
+thp_shared,L1-icache-load-misses,9800243,59371598,+505.82%

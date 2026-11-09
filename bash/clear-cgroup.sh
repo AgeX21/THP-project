@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
-# clear_cgroup.sh - Completely clear processes and sub-cgroups from a cgroup.
+# clear-cgroup.sh - Completely clear processes and sub-cgroups from a cgroup.
 #
 # Usage:
-#   sudo ./clear_cgroup.sh [--delete] <path_to_cgroup>
+#   sudo ./clear-cgroup.sh [--delete] <path_to_cgroup>
 #
 # Options:
 #   --delete, -d    Also remove the target cgroup directory itself after emptying it.
