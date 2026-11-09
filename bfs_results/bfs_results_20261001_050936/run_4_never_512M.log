@@ -1,0 +1,27 @@
+============================================================
+BFS / HERMIT RUN
+============================================================
+
+Date           : Thu Oct  1 05:26:36 AM CEST 2026
+THP            : never
+Memory limit   : 512M
+BFS command    : OMP_NUM_THREADS=8 taskset -c 0-7 ./bfs -u 25 -n 5
+
+THP state:
+always madvise [never]
+
+THP setting: always madvise [never]
+memory.max:  536870912 bytes
+Hermit stats BEFORE run:
+0 0 0
+#(On-demand Swapin): 0
+#(Prefetch Swapin) : 0
+#(Hiton Swap Cache): 0
+Prefetch Precentage: 0.00
+Prefetch Accuracy  : 0.00
+Cgroup events BEFORE run:
+low 0
+high 0
+max 2230
+oom 0
+oom_kill 0

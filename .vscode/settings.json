@@ -1,0 +1,5 @@
+{
+    "svg.preview.background": "black",
+    "python.analysis.languageServerMode": "full",
+    "python.analysis.typeCheckingMode": "standard"
+}

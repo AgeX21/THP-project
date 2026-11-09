@@ -1,0 +1,33 @@
+============================================================
+Run: 9 | THP: always | Percent: 20% | Limit: 1030792151 bytes
+Date: Fri Oct 16 03:43:37 PM CEST 2026
+============================================================
+  [Reclaim] 1. Re-initializing swap device and compacting memory...
+  [Reclaim] 2. Triggering deterministic swap-out (memory.high = 0)...
+  [Reclaim] WARNING: Swap-out poll timed out (60s). Anon remaining: 1183744 bytes.
+  [Reclaim] 3. Evicting clean physical frames from SwapCached...
+  [Reclaim] 4. Setting memory.max = 1030792151 bytes and memory.high = max...
+Resetting Hermit stats...
+Cgroup events BEFORE run:
+low 0
+high 0
+max 40
+oom 0
+oom_kill 0
+WARNING: BFS process died prematurely!
+
+Cgroup memory.current AFTER run:
+532480
+Cgroup memory.events AFTER run:
+low 0
+high 0
+max 40
+oom 0
+oom_kill 0
+Hermit stats AFTER run:
+24483700 0 0
+#(On-demand Swapin): 24483700
+#(Prefetch Swapin) : 0
+#(Hiton Swap Cache): 0
+Prefetch Precentage: 0.00
+Prefetch Accuracy  : 0.00

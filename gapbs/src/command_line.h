@@ -114,16 +114,19 @@ class CLBase {
 class CLApp : public CLBase {
   bool do_analysis_ = false;
   int num_trials_ = 16;
+  int num_runs_ = 1;
   int64_t start_vertex_ = -1;
   bool do_verify_ = false;
   bool enable_logging_ = false;
 
  public:
   CLApp(int argc, char** argv, std::string name) : CLBase(argc, argv, name) {
-    get_args_ += "an:r:vl";
+    get_args_ += "an:r:R:vl";
+
     AddHelpLine('a', "", "output analysis of last run", "false");
     AddHelpLine('n', "n", "perform n trials", std::to_string(num_trials_));
     AddHelpLine('r', "node", "start from node r", "rand");
+    AddHelpLine('R', "runs", "perform R runs", std::to_string(num_runs_));
     AddHelpLine('v', "", "verify the output of each run", "false");
     AddHelpLine('l', "", "log performance within each trial", "false");
   }
@@ -133,6 +136,7 @@ class CLApp : public CLBase {
       case 'a': do_analysis_ = true;                    break;
       case 'n': num_trials_ = atoi(opt_arg);            break;
       case 'r': start_vertex_ = atol(opt_arg);          break;
+      case 'R': num_runs_ = atoi(opt_arg);              break;
       case 'v': do_verify_ = true;                      break;
       case 'l': enable_logging_ = true;                 break;
       default: CLBase::HandleArg(opt, opt_arg);
@@ -141,6 +145,7 @@ class CLApp : public CLBase {
 
   bool do_analysis() const { return do_analysis_; }
   int num_trials() const { return num_trials_; }
+  int num_runs() const { return num_runs_; }
   int64_t start_vertex() const { return start_vertex_; }
   bool do_verify() const { return do_verify_; }
   bool logging_en() const { return enable_logging_; }

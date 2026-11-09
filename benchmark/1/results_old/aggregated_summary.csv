@@ -1,0 +1,5 @@
+configuration,trials_n,pop_mean_ms,pop_std_ms,evict_mean_ms,evict_std_ms,swapin_mean_ms,swapin_std_ms,total_mean_ms,total_std_ms,bpf_unmap_mean_ms,bpf_alloc_mean_ms,bpf_write_mean_ms,bpf_split_mean_ms
+4k_private,11,651.91,5.94,345.81,2.10,1053.55,4.56,2051.27,10.53,156.28,41.68,150.36,0.00
+4k_shared,11,651.33,4.55,329.78,21.32,1061.38,8.48,2042.49,22.51,189.45,41.45,149.39,0.00
+thp_private,11,215.68,4.30,333.91,7.89,1052.96,2.58,1602.55,8.46,152.68,41.64,149.57,0.00
+thp_shared,11,214.62,3.64,373.97,8.17,1054.80,2.83,1643.39,10.10,190.34,41.41,148.62,0.00

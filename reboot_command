@@ -1,0 +1,12 @@
+sudo grub-reboot "Advanced options for Ubuntu>Ubuntu, with Linux 5.14.0-rc5-hermit"
+
+
+make -j32 LOCALVERSION=-hermit O=/home/wrobert/THP-project/hermit-build/ (main Linux directory)
+
+sudo make -j32 INSTALL_MOD_STRIP=1 modules_install LOCALVERSION=-hermit (build folder)
+sudo make install LOCALVERSION=-hermit
+
+sudo update-grub
+
+
+sudo ./manage_rswap_client.sh

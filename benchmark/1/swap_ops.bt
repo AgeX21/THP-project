@@ -1,0 +1,89 @@
+#!/usr/bin/env bpftrace
+
+/* =========================================================================
+ * 1. THP SPLITTING DIVERGENCE PATHS
+ * ========================================================================= */
+
+/* PMD Shattering: Allocates 512 PTEs per 2 MB huge page */
+kprobe:__split_huge_pmd {
+    @start_split_pmd[tid] = nsecs;
+    @thp_pmd_split_count = count();
+}
+kretprobe:__split_huge_pmd /@start_split_pmd[tid]/ {
+    @pmd_split_latency_ns = hist(nsecs - @start_split_pmd[tid]);
+    delete(@start_split_pmd[tid]);
+}
+
+/* Synchronous Compound Page Splitting */
+kprobe:split_huge_page_to_list {
+    @start_split_list[tid] = nsecs;
+    @thp_split_list_count = count();
+}
+kretprobe:split_huge_page_to_list /@start_split_list[tid]/ {
+    @split_list_latency_ns = hist(nsecs - @start_split_list[tid]);
+    delete(@start_split_list[tid]);
+}
+
+/* Deferred Batch Splitting */
+kprobe:deferred_split_scan {
+    @start_def_split[tid] = nsecs;
+    @thp_def_split_count = count();
+}
+kretprobe:deferred_split_scan /@start_def_split[tid]/ {
+    @deferred_split_latency_ns = hist(nsecs - @start_def_split[tid]);
+    delete(@start_def_split[tid]);
+}
+
+/* =========================================================================
+ * 2. EVICTION & WRITEBACK PATHS
+ * ========================================================================= */
+
+/* Reverse Mapping (rmap page-table walks) */
+kprobe:try_to_unmap {
+    @start_unmap[tid] = nsecs;
+}
+kretprobe:try_to_unmap /@start_unmap[tid]/ {
+    @unmap_latency_ns = hist(nsecs - @start_unmap[tid]);
+    delete(@start_unmap[tid]);
+}
+
+/* Swap Slot Allocation */
+kprobe:add_to_swap_profiling {
+    @start_add_swap[tid] = nsecs;
+}
+kretprobe:add_to_swap_profiling /@start_add_swap[tid]/ {
+    @add_to_swap_latency_ns = hist(nsecs - @start_add_swap[tid]);
+    delete(@start_add_swap[tid]);
+}
+
+/* Outbound Writeback to Hermit */
+kprobe:swap_writepage {
+    @start_writepage[tid] = nsecs;
+}
+kretprobe:swap_writepage /@start_writepage[tid]/ {
+    @writepage_latency_ns = hist(nsecs - @start_writepage[tid]);
+    delete(@start_writepage[tid]);
+}
+
+/* =========================================================================
+ * 3. SWAP-IN PATHS
+ * ========================================================================= */
+
+/* Outer Fault Envelope */
+kprobe:do_swap_page_profiling {
+    @start_swapin[tid] = nsecs;
+    @swapin_count = count();
+}
+kretprobe:do_swap_page_profiling /@start_swapin[tid]/ {
+    @swapin_latency_ns = hist(nsecs - @start_swapin[tid]);
+    delete(@start_swapin[tid]);
+}
+
+/* Hermit Remote Readahead Engine */
+kprobe:hermit_swapin_readahead {
+    @start_readahead[tid] = nsecs;
+}
+kretprobe:hermit_swapin_readahead /@start_readahead[tid]/ {
+    @hermit_readahead_latency_ns = hist(nsecs - @start_readahead[tid]);
+    delete(@start_readahead[tid]);
+}

@@ -1,0 +1,798 @@
+{
+  "4k_private": {
+    "perf_bare": {
+      "cycles": 2910277231,
+      "instructions": 1783371629,
+      "L1-icache-load-misses": 9760131,
+      "ipc": 0.61
+    },
+    "perf_instrumented": {
+      "cycles": 3081795281,
+      "instructions": 2675845662,
+      "L1-icache-load-misses": 63131409,
+      "ipc": 0.87
+    },
+    "bpftrace_counters": {
+      "split_invocations": 0,
+      "swapin_page_faults": 262165
+    },
+    "bpftrace_histograms": {
+      "add_to_swap_latency_ns": {
+        "invocations": 97663,
+        "min_time_ns": 27780352.0,
+        "max_time_ns": 55560704.0,
+        "est_mean_ns": 41670528.0,
+        "min_time_human": "27.78 ms",
+        "max_time_human": "55.56 ms",
+        "est_mean_human": "41.67 ms",
+        "mode_bucket": "[256, 512)",
+        "buckets": [
+          {
+            "range": "[256, 512)",
+            "count": 96073
+          },
+          {
+            "range": "[512, 1K)",
+            "count": 54
+          },
+          {
+            "range": "[1K, 2K)",
+            "count": 0
+          },
+          {
+            "range": "[2K, 4K)",
+            "count": 1532
+          },
+          {
+            "range": "[4K, 8K)",
+            "count": 3
+          },
+          {
+            "range": "[8K, 16K)",
+            "count": 1
+          }
+        ]
+      },
+      "hermit_readahead_latency_ns": {
+        "invocations": 262165,
+        "min_time_ns": 416236544.0,
+        "max_time_ns": 832473088.0,
+        "est_mean_ns": 624354816.0,
+        "min_time_human": "416.24 ms",
+        "max_time_human": "832.47 ms",
+        "est_mean_human": "624.35 ms",
+        "mode_bucket": "[2K, 4K)",
+        "buckets": [
+          {
+            "range": "[1K, 2K)",
+            "count": 127147
+          },
+          {
+            "range": "[2K, 4K)",
+            "count": 130623
+          },
+          {
+            "range": "[4K, 8K)",
+            "count": 4356
+          },
+          {
+            "range": "[8K, 16K)",
+            "count": 25
+          },
+          {
+            "range": "[16K, 32K)",
+            "count": 5
+          },
+          {
+            "range": "[32K, 64K)",
+            "count": 6
+          },
+          {
+            "range": "[64K, 128K)",
+            "count": 3
+          }
+        ]
+      },
+      "swapin_latency_ns": {
+        "invocations": 262165,
+        "min_time_ns": 593887232.0,
+        "max_time_ns": 1187774464.0,
+        "est_mean_ns": 890830848.0,
+        "min_time_human": "593.89 ms",
+        "max_time_human": "1.188 s",
+        "est_mean_human": "890.83 ms",
+        "mode_bucket": "[2K, 4K)",
+        "buckets": [
+          {
+            "range": "[2K, 4K)",
+            "count": 234900
+          },
+          {
+            "range": "[4K, 8K)",
+            "count": 27088
+          },
+          {
+            "range": "[8K, 16K)",
+            "count": 161
+          },
+          {
+            "range": "[16K, 32K)",
+            "count": 5
+          },
+          {
+            "range": "[32K, 64K)",
+            "count": 8
+          },
+          {
+            "range": "[64K, 128K)",
+            "count": 3
+          }
+        ]
+      },
+      "unmap_latency_ns": {
+        "invocations": 262103,
+        "min_time_ns": 103057664.0,
+        "max_time_ns": 206115328.0,
+        "est_mean_ns": 154586496.0,
+        "min_time_human": "103.06 ms",
+        "max_time_human": "206.12 ms",
+        "est_mean_human": "154.59 ms",
+        "mode_bucket": "[256, 512)",
+        "buckets": [
+          {
+            "range": "[256, 512)",
+            "count": 151531
+          },
+          {
+            "range": "[512, 1K)",
+            "count": 98957
+          },
+          {
+            "range": "[1K, 2K)",
+            "count": 10293
+          },
+          {
+            "range": "[2K, 4K)",
+            "count": 1150
+          },
+          {
+            "range": "[4K, 8K)",
+            "count": 172
+          }
+        ]
+      },
+      "writepage_latency_ns": {
+        "invocations": 97663,
+        "min_time_ns": 100004352.0,
+        "max_time_ns": 200008704.0,
+        "est_mean_ns": 150006528.0,
+        "min_time_human": "100.00 ms",
+        "max_time_human": "200.01 ms",
+        "est_mean_human": "150.01 ms",
+        "mode_bucket": "[1K, 2K)",
+        "buckets": [
+          {
+            "range": "[512, 1K)",
+            "count": 201
+          },
+          {
+            "range": "[1K, 2K)",
+            "count": 97388
+          },
+          {
+            "range": "[2K, 4K)",
+            "count": 62
+          },
+          {
+            "range": "[4K, 8K)",
+            "count": 12
+          }
+        ]
+      }
+    }
+  },
+  "4k_shared": {
+    "perf_bare": {
+      "cycles": 2878418436,
+      "instructions": 1794860782,
+      "L1-icache-load-misses": 9752228,
+      "ipc": 0.62
+    },
+    "perf_instrumented": {
+      "cycles": 3101372785,
+      "instructions": 2710395824,
+      "L1-icache-load-misses": 51784123,
+      "ipc": 0.87
+    },
+    "bpftrace_counters": {
+      "split_invocations": 0,
+      "swapin_page_faults": 262164
+    },
+    "bpftrace_histograms": {
+      "add_to_swap_latency_ns": {
+        "invocations": 97129,
+        "min_time_ns": 27657984.0,
+        "max_time_ns": 55315968.0,
+        "est_mean_ns": 41486976.0,
+        "min_time_human": "27.66 ms",
+        "max_time_human": "55.32 ms",
+        "est_mean_human": "41.49 ms",
+        "mode_bucket": "[256, 512)",
+        "buckets": [
+          {
+            "range": "[256, 512)",
+            "count": 95481
+          },
+          {
+            "range": "[512, 1K)",
+            "count": 119
+          },
+          {
+            "range": "[1K, 2K)",
+            "count": 0
+          },
+          {
+            "range": "[2K, 4K)",
+            "count": 1520
+          },
+          {
+            "range": "[4K, 8K)",
+            "count": 8
+          },
+          {
+            "range": "[8K, 16K)",
+            "count": 1
+          }
+        ]
+      },
+      "hermit_readahead_latency_ns": {
+        "invocations": 262164,
+        "min_time_ns": 422881280.0,
+        "max_time_ns": 845762560.0,
+        "est_mean_ns": 634321920.0,
+        "min_time_human": "422.88 ms",
+        "max_time_human": "845.76 ms",
+        "est_mean_human": "634.32 ms",
+        "mode_bucket": "[2K, 4K)",
+        "buckets": [
+          {
+            "range": "[1K, 2K)",
+            "count": 120136
+          },
+          {
+            "range": "[2K, 4K)",
+            "count": 137785
+          },
+          {
+            "range": "[4K, 8K)",
+            "count": 4212
+          },
+          {
+            "range": "[8K, 16K)",
+            "count": 22
+          },
+          {
+            "range": "[16K, 32K)",
+            "count": 3
+          },
+          {
+            "range": "[32K, 64K)",
+            "count": 6
+          }
+        ]
+      },
+      "swapin_latency_ns": {
+        "invocations": 262164,
+        "min_time_ns": 595838976.0,
+        "max_time_ns": 1191677952.0,
+        "est_mean_ns": 893758464.0,
+        "min_time_human": "595.84 ms",
+        "max_time_human": "1.192 s",
+        "est_mean_human": "893.76 ms",
+        "mode_bucket": "[2K, 4K)",
+        "buckets": [
+          {
+            "range": "[2K, 4K)",
+            "count": 233737
+          },
+          {
+            "range": "[4K, 8K)",
+            "count": 28302
+          },
+          {
+            "range": "[8K, 16K)",
+            "count": 115
+          },
+          {
+            "range": "[16K, 32K)",
+            "count": 3
+          },
+          {
+            "range": "[32K, 64K)",
+            "count": 7
+          }
+        ]
+      },
+      "unmap_latency_ns": {
+        "invocations": 262112,
+        "min_time_ns": 126831872.0,
+        "max_time_ns": 253663744.0,
+        "est_mean_ns": 190247808.0,
+        "min_time_human": "126.83 ms",
+        "max_time_human": "253.66 ms",
+        "est_mean_human": "190.25 ms",
+        "mode_bucket": "[512, 1K)",
+        "buckets": [
+          {
+            "range": "[256, 512)",
+            "count": 59365
+          },
+          {
+            "range": "[512, 1K)",
+            "count": 190150
+          },
+          {
+            "range": "[1K, 2K)",
+            "count": 11357
+          },
+          {
+            "range": "[2K, 4K)",
+            "count": 1187
+          },
+          {
+            "range": "[4K, 8K)",
+            "count": 53
+          }
+        ]
+      },
+      "writepage_latency_ns": {
+        "invocations": 97129,
+        "min_time_ns": 100384768.0,
+        "max_time_ns": 200769536.0,
+        "est_mean_ns": 150577152.0,
+        "min_time_human": "100.38 ms",
+        "max_time_human": "200.77 ms",
+        "est_mean_human": "150.58 ms",
+        "mode_bucket": "[1K, 2K)",
+        "buckets": [
+          {
+            "range": "[1K, 2K)",
+            "count": 96274
+          },
+          {
+            "range": "[2K, 4K)",
+            "count": 833
+          },
+          {
+            "range": "[4K, 8K)",
+            "count": 21
+          },
+          {
+            "range": "[8K, 16K)",
+            "count": 1
+          }
+        ]
+      }
+    }
+  },
+  "thp_private": {
+    "perf_bare": {
+      "cycles": 2863520229,
+      "instructions": 1784219721,
+      "L1-icache-load-misses": 9766324,
+      "ipc": 0.62
+    },
+    "perf_instrumented": {
+      "cycles": 3142479172,
+      "instructions": 2722495040,
+      "L1-icache-load-misses": 62905835,
+      "ipc": 0.87
+    },
+    "bpftrace_counters": {
+      "split_invocations": 190,
+      "swapin_page_faults": 262164
+    },
+    "bpftrace_histograms": {
+      "add_to_swap_latency_ns": {
+        "invocations": 97484,
+        "min_time_ns": 27759360.0,
+        "max_time_ns": 55518720.0,
+        "est_mean_ns": 41639040.0,
+        "min_time_human": "27.76 ms",
+        "max_time_human": "55.52 ms",
+        "est_mean_human": "41.64 ms",
+        "mode_bucket": "[256, 512)",
+        "buckets": [
+          {
+            "range": "[256, 512)",
+            "count": 95879
+          },
+          {
+            "range": "[512, 1K)",
+            "count": 74
+          },
+          {
+            "range": "[1K, 2K)",
+            "count": 0
+          },
+          {
+            "range": "[2K, 4K)",
+            "count": 1519
+          },
+          {
+            "range": "[4K, 8K)",
+            "count": 10
+          },
+          {
+            "range": "[8K, 16K)",
+            "count": 1
+          },
+          {
+            "range": "[16K, 32K)",
+            "count": 1
+          }
+        ]
+      },
+      "hermit_readahead_latency_ns": {
+        "invocations": 262164,
+        "min_time_ns": 413378560.0,
+        "max_time_ns": 826757120.0,
+        "est_mean_ns": 620067840.0,
+        "min_time_human": "413.38 ms",
+        "max_time_human": "826.76 ms",
+        "est_mean_human": "620.07 ms",
+        "mode_bucket": "[2K, 4K)",
+        "buckets": [
+          {
+            "range": "[1K, 2K)",
+            "count": 127586
+          },
+          {
+            "range": "[2K, 4K)",
+            "count": 131250
+          },
+          {
+            "range": "[4K, 8K)",
+            "count": 3313
+          },
+          {
+            "range": "[8K, 16K)",
+            "count": 6
+          },
+          {
+            "range": "[16K, 32K)",
+            "count": 3
+          },
+          {
+            "range": "[32K, 64K)",
+            "count": 4
+          },
+          {
+            "range": "[64K, 128K)",
+            "count": 2
+          }
+        ]
+      },
+      "split_latency_ns": {
+        "invocations": 190,
+        "min_time_ns": 12451840.0,
+        "max_time_ns": 24903680.0,
+        "est_mean_ns": 18677760.0,
+        "min_time_human": "12.45 ms",
+        "max_time_human": "24.90 ms",
+        "est_mean_human": "18.68 ms",
+        "mode_bucket": "[64K, 128K)",
+        "buckets": [
+          {
+            "range": "[64K, 128K)",
+            "count": 190
+          }
+        ]
+      },
+      "swapin_latency_ns": {
+        "invocations": 262164,
+        "min_time_ns": 592074752.0,
+        "max_time_ns": 1184149504.0,
+        "est_mean_ns": 888112128.0,
+        "min_time_human": "592.07 ms",
+        "max_time_human": "1.184 s",
+        "est_mean_human": "888.11 ms",
+        "mode_bucket": "[2K, 4K)",
+        "buckets": [
+          {
+            "range": "[2K, 4K)",
+            "count": 235581
+          },
+          {
+            "range": "[4K, 8K)",
+            "count": 26483
+          },
+          {
+            "range": "[8K, 16K)",
+            "count": 88
+          },
+          {
+            "range": "[16K, 32K)",
+            "count": 5
+          },
+          {
+            "range": "[32K, 64K)",
+            "count": 4
+          },
+          {
+            "range": "[64K, 128K)",
+            "count": 3
+          }
+        ]
+      },
+      "unmap_latency_ns": {
+        "invocations": 261752,
+        "min_time_ns": 97445120.0,
+        "max_time_ns": 194890240.0,
+        "est_mean_ns": 146167680.0,
+        "min_time_human": "97.45 ms",
+        "max_time_human": "194.89 ms",
+        "est_mean_human": "146.17 ms",
+        "mode_bucket": "[256, 512)",
+        "buckets": [
+          {
+            "range": "[256, 512)",
+            "count": 167723
+          },
+          {
+            "range": "[512, 1K)",
+            "count": 85025
+          },
+          {
+            "range": "[1K, 2K)",
+            "count": 7716
+          },
+          {
+            "range": "[2K, 4K)",
+            "count": 1077
+          },
+          {
+            "range": "[4K, 8K)",
+            "count": 210
+          },
+          {
+            "range": "[8K, 16K)",
+            "count": 1
+          }
+        ]
+      },
+      "writepage_latency_ns": {
+        "invocations": 97294,
+        "min_time_ns": 100540416.0,
+        "max_time_ns": 201080832.0,
+        "est_mean_ns": 150810624.0,
+        "min_time_human": "100.54 ms",
+        "max_time_human": "201.08 ms",
+        "est_mean_human": "150.81 ms",
+        "mode_bucket": "[1K, 2K)",
+        "buckets": [
+          {
+            "range": "[1K, 2K)",
+            "count": 96450
+          },
+          {
+            "range": "[2K, 4K)",
+            "count": 821
+          },
+          {
+            "range": "[4K, 8K)",
+            "count": 23
+          }
+        ]
+      }
+    }
+  },
+  "thp_shared": {
+    "perf_bare": {
+      "cycles": 2894846143,
+      "instructions": 1813268575,
+      "L1-icache-load-misses": 9766476,
+      "ipc": 0.63
+    },
+    "perf_instrumented": {
+      "cycles": 3128594067,
+      "instructions": 2725501433,
+      "L1-icache-load-misses": 59371598,
+      "ipc": 0.87
+    },
+    "bpftrace_counters": {
+      "split_invocations": 189,
+      "swapin_page_faults": 262173
+    },
+    "bpftrace_histograms": {
+      "add_to_swap_latency_ns": {
+        "invocations": 96984,
+        "min_time_ns": 27627520.0,
+        "max_time_ns": 55255040.0,
+        "est_mean_ns": 41441280.0,
+        "min_time_human": "27.63 ms",
+        "max_time_human": "55.26 ms",
+        "est_mean_human": "41.44 ms",
+        "mode_bucket": "[256, 512)",
+        "buckets": [
+          {
+            "range": "[256, 512)",
+            "count": 95262
+          },
+          {
+            "range": "[512, 1K)",
+            "count": 197
+          },
+          {
+            "range": "[1K, 2K)",
+            "count": 2
+          },
+          {
+            "range": "[2K, 4K)",
+            "count": 1516
+          },
+          {
+            "range": "[4K, 8K)",
+            "count": 6
+          },
+          {
+            "range": "[8K, 16K)",
+            "count": 1
+          }
+        ]
+      },
+      "hermit_readahead_latency_ns": {
+        "invocations": 262172,
+        "min_time_ns": 420719616.0,
+        "max_time_ns": 841439232.0,
+        "est_mean_ns": 631079424.0,
+        "min_time_human": "420.72 ms",
+        "max_time_human": "841.44 ms",
+        "est_mean_human": "631.08 ms",
+        "mode_bucket": "[2K, 4K)",
+        "buckets": [
+          {
+            "range": "[1K, 2K)",
+            "count": 121207
+          },
+          {
+            "range": "[2K, 4K)",
+            "count": 137286
+          },
+          {
+            "range": "[4K, 8K)",
+            "count": 3656
+          },
+          {
+            "range": "[8K, 16K)",
+            "count": 11
+          },
+          {
+            "range": "[16K, 32K)",
+            "count": 3
+          },
+          {
+            "range": "[32K, 64K)",
+            "count": 8
+          },
+          {
+            "range": "[64K, 128K)",
+            "count": 1
+          }
+        ]
+      },
+      "split_latency_ns": {
+        "invocations": 189,
+        "min_time_ns": 24772608.0,
+        "max_time_ns": 49545216.0,
+        "est_mean_ns": 37158912.0,
+        "min_time_human": "24.77 ms",
+        "max_time_human": "49.55 ms",
+        "est_mean_human": "37.16 ms",
+        "mode_bucket": "[128K, 256K)",
+        "buckets": [
+          {
+            "range": "[128K, 256K)",
+            "count": 189
+          }
+        ]
+      },
+      "swapin_latency_ns": {
+        "invocations": 262173,
+        "min_time_ns": 594867200.0,
+        "max_time_ns": 1189734400.0,
+        "est_mean_ns": 892300800.0,
+        "min_time_human": "594.87 ms",
+        "max_time_human": "1.190 s",
+        "est_mean_human": "892.30 ms",
+        "mode_bucket": "[2K, 4K)",
+        "buckets": [
+          {
+            "range": "[1K, 2K)",
+            "count": 1
+          },
+          {
+            "range": "[2K, 4K)",
+            "count": 234194
+          },
+          {
+            "range": "[4K, 8K)",
+            "count": 27892
+          },
+          {
+            "range": "[8K, 16K)",
+            "count": 73
+          },
+          {
+            "range": "[16K, 32K)",
+            "count": 4
+          },
+          {
+            "range": "[32K, 64K)",
+            "count": 8
+          },
+          {
+            "range": "[64K, 128K)",
+            "count": 1
+          }
+        ]
+      },
+      "unmap_latency_ns": {
+        "invocations": 261914,
+        "min_time_ns": 123163136.0,
+        "max_time_ns": 246326272.0,
+        "est_mean_ns": 184744704.0,
+        "min_time_human": "123.16 ms",
+        "max_time_human": "246.33 ms",
+        "est_mean_human": "184.74 ms",
+        "mode_bucket": "[512, 1K)",
+        "buckets": [
+          {
+            "range": "[256, 512)",
+            "count": 69032
+          },
+          {
+            "range": "[512, 1K)",
+            "count": 183171
+          },
+          {
+            "range": "[1K, 2K)",
+            "count": 8345
+          },
+          {
+            "range": "[2K, 4K)",
+            "count": 1188
+          },
+          {
+            "range": "[4K, 8K)",
+            "count": 178
+          }
+        ]
+      },
+      "writepage_latency_ns": {
+        "invocations": 96795,
+        "min_time_ns": 100194304.0,
+        "max_time_ns": 200388608.0,
+        "est_mean_ns": 150291456.0,
+        "min_time_human": "100.19 ms",
+        "max_time_human": "200.39 ms",
+        "est_mean_human": "150.29 ms",
+        "mode_bucket": "[1K, 2K)",
+        "buckets": [
+          {
+            "range": "[1K, 2K)",
+            "count": 95772
+          },
+          {
+            "range": "[2K, 4K)",
+            "count": 1009
+          },
+          {
+            "range": "[4K, 8K)",
+            "count": 14
+          }
+        ]
+      }
+    }
+  }
+}

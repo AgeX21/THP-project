@@ -1,0 +1,49 @@
+============================================================
+Run: 1 | THP: always | Percent: 100% | Limit: 5153960756 bytes
+Date: Mon Oct 26 07:25:23 PM CET 2026
+============================================================
+  [Reclaim] 2. Triggering deterministic swap-out (memory.high = 0)...
+  [Reclaim] WARNING: Swap-out poll timed out (15s). Anon remaining: 16384 bytes.
+  [Reclaim] 3. Evicting clean physical frames from SwapCached...
+  [Reclaim] 4. Setting memory.max = 5153960756 bytes and memory.high = max...
+Resetting Hermit stats...
+Cgroup events BEFORE run:
+low 0
+high 0
+max 5670
+oom 0
+oom_kill 0
+Trial Time:          1.40832
+Trial Time:          0.25058
+Trial Time:          0.25940
+Trial Time:          0.25086
+Trial Time:          0.26807
+Trial Time:          0.25727
+Trial Time:          0.25121
+Trial Time:          0.26182
+Trial Time:          0.23981
+Trial Time:          0.25704
+Trial Time:          0.25085
+Trial Time:          0.25851
+Trial Time:          0.26050
+Trial Time:          0.24953
+Trial Time:          0.25018
+Trial Time:          0.25226
+Average Time:        0.32664
+Waiting for input
+
+Cgroup memory.current AFTER run:
+4574322688
+Cgroup memory.events AFTER run:
+low 0
+high 0
+max 5670
+oom 0
+oom_kill 0
+Hermit stats AFTER run:
+1114161 0 0
+#(On-demand Swapin): 1114161
+#(Prefetch Swapin) : 0
+#(Hiton Swap Cache): 0
+Prefetch Precentage: 0.00
+Prefetch Accuracy  : 0.00

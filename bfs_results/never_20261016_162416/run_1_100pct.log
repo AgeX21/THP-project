@@ -1,0 +1,7 @@
+============================================================
+Run: 1 | THP: never | Percent: 100% | Limit: 5153960756 bytes
+Date: Fri Oct 16 04:24:48 PM CEST 2026
+============================================================
+  [Reclaim] 1. Re-initializing swap device and compacting memory...
+  Dropping cache
+  Compacting memory

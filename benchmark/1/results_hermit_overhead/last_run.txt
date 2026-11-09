@@ -1,0 +1,183 @@
+==========================================================
+Running Hermit Trial: 4k_private_bare
+==========================================================
+  [Reset] Dropping caches and compacting memory...
+  --- [Checkpoint 1: Post-Allocation Memory State] ---
+      pgmajfault             : +16
+  [Eviction] Setting memory.high = 0...
+  [Eviction] Completed. Anonymous memory in RAM: 0 bytes.
+  --- [Checkpoint 2: Post-Eviction Swap State] ---
+  [Restore] Resetting memory.high = max for swap-in...
+  [PMU] Profiling with perf stat on isolated Core 0...
+  --- [Checkpoint 3: Post-Swapin Resolution State] ---
+      pgmajfault             : +262,234
+[PID 101376] Populated 1024 MB (4KB) in 658.36 ms.
+[PID 101376] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 101376] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 101376] Swap-in completed in 1062.63 ms. (sink=0)
+Trial 4k_private_bare completed.
+==========================================================
+Running Hermit Trial: 4k_private_bpftrace
+==========================================================
+  [Reset] Dropping caches and compacting memory...
+  --- [Checkpoint 1: Post-Allocation Memory State] ---
+      pgmajfault             : +31
+  [Tracing] Attaching bpftrace on housekeeping cores...
+  [Eviction] Setting memory.high = 0...
+  [Eviction] Completed. Anonymous memory in RAM: 12288 bytes.
+  --- [Checkpoint 2: Post-Eviction Swap State] ---
+      pgmajfault             : +284
+  [Restore] Resetting memory.high = max for swap-in...
+  --- [Checkpoint 3: Post-Swapin Resolution State] ---
+      pgmajfault             : +262,168
+[PID 101425] Populated 1024 MB (4KB) in 658.78 ms.
+[PID 101425] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 101425] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 101425] Swap-in completed in 1294.33 ms. (sink=0)
+Trial 4k_private_bpftrace completed.
+==========================================================
+Running Hermit Trial: 4k_shared_bare
+==========================================================
+  [Reset] Dropping caches and compacting memory...
+  --- [Checkpoint 1: Post-Allocation Memory State] ---
+      pgmajfault             : +34
+  [Eviction] Setting memory.high = 0...
+  [Eviction] Completed. Anonymous memory in RAM: 0 bytes.
+  --- [Checkpoint 2: Post-Eviction Swap State] ---
+  [Restore] Resetting memory.high = max for swap-in...
+  [PMU] Profiling with perf stat on isolated Core 0...
+  --- [Checkpoint 3: Post-Swapin Resolution State] ---
+      pgmajfault             : +262,240
+[PID 101523] Populated 1024 MB (4KB) in 658.62 ms.
+[PID 101523] Forked child PID 101539 for shared rmap.
+[PID 101523] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 101523] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 101523] Swap-in completed in 1053.21 ms. (sink=0)
+Trial 4k_shared_bare completed.
+==========================================================
+Running Hermit Trial: 4k_shared_bpftrace
+==========================================================
+  [Reset] Dropping caches and compacting memory...
+  --- [Checkpoint 1: Post-Allocation Memory State] ---
+      pgmajfault             : +20
+  [Tracing] Attaching bpftrace on housekeeping cores...
+  [Eviction] Setting memory.high = 0...
+  [Eviction] Completed. Anonymous memory in RAM: 8192 bytes.
+  --- [Checkpoint 2: Post-Eviction Swap State] ---
+      pgmajfault             : +295
+  [Restore] Resetting memory.high = max for swap-in...
+  --- [Checkpoint 3: Post-Swapin Resolution State] ---
+      pgmajfault             : +262,171
+[PID 101595] Populated 1024 MB (4KB) in 651.95 ms.
+[PID 101595] Forked child PID 101597 for shared rmap.
+[PID 101595] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 101595] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 101595] Swap-in completed in 1300.73 ms. (sink=0)
+Trial 4k_shared_bpftrace completed.
+==========================================================
+Running Hermit Trial: thp_private_bare
+==========================================================
+  [Reset] Dropping caches and compacting memory...
+  --- [Checkpoint 1: Post-Allocation Memory State] ---
+      pgmajfault             : +38
+      thp_fault_alloc        : +512
+      thp_split_page         : +322
+      thp_swpout_fallback    : +322
+      thp_swpout_fallback    : +322
+  [Eviction] Setting memory.high = 0...
+  [Eviction] Completed. Anonymous memory in RAM: 0 bytes.
+  --- [Checkpoint 2: Post-Eviction Swap State] ---
+      thp_split_page         : +190
+      thp_swpout_fallback    : +190
+      thp_swpout_fallback    : +190
+  [Restore] Resetting memory.high = max for swap-in...
+  [PMU] Profiling with perf stat on isolated Core 0...
+  --- [Checkpoint 3: Post-Swapin Resolution State] ---
+      pgmajfault             : +262,236
+[PID 101680] Populated 1024 MB (2MB THP) in 210.58 ms.
+[PID 101680] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 101680] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 101680] Swap-in completed in 1048.92 ms. (sink=0)
+Trial thp_private_bare completed.
+==========================================================
+Running Hermit Trial: thp_private_bpftrace
+==========================================================
+  [Reset] Dropping caches and compacting memory...
+  --- [Checkpoint 1: Post-Allocation Memory State] ---
+      pgmajfault             : +16
+      thp_fault_alloc        : +512
+      thp_split_page         : +322
+      thp_swpout_fallback    : +322
+      thp_swpout_fallback    : +322
+  [Tracing] Attaching bpftrace on housekeeping cores...
+  [Eviction] Setting memory.high = 0...
+  [Eviction] Completed. Anonymous memory in RAM: 4096 bytes.
+  --- [Checkpoint 2: Post-Eviction Swap State] ---
+      pgmajfault             : +298
+      thp_split_page         : +190
+      thp_swpout_fallback    : +190
+      thp_swpout_fallback    : +190
+  [Restore] Resetting memory.high = max for swap-in...
+  --- [Checkpoint 3: Post-Swapin Resolution State] ---
+      pgmajfault             : +262,169
+[PID 101760] Populated 1024 MB (2MB THP) in 211.92 ms.
+[PID 101760] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 101760] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 101760] Swap-in completed in 1291.34 ms. (sink=0)
+Trial thp_private_bpftrace completed.
+==========================================================
+Running Hermit Trial: thp_shared_bare
+==========================================================
+  [Reset] Dropping caches and compacting memory...
+  --- [Checkpoint 1: Post-Allocation Memory State] ---
+      pgmajfault             : +18
+      thp_fault_alloc        : +512
+      thp_split_page         : +323
+      thp_swpout_fallback    : +323
+      thp_swpout_fallback    : +323
+  [Eviction] Setting memory.high = 0...
+  [Eviction] Completed. Anonymous memory in RAM: 0 bytes.
+  --- [Checkpoint 2: Post-Eviction Swap State] ---
+      pgmajfault             : +14
+      thp_split_page         : +189
+      thp_swpout_fallback    : +189
+      thp_swpout_fallback    : +189
+  [Restore] Resetting memory.high = max for swap-in...
+  [PMU] Profiling with perf stat on isolated Core 0...
+  --- [Checkpoint 3: Post-Swapin Resolution State] ---
+      pgmajfault             : +262,225
+[PID 101862] Populated 1024 MB (2MB THP) in 214.54 ms.
+[PID 101862] Forked child PID 101864 for shared rmap.
+[PID 101862] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 101862] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 101862] Swap-in completed in 1060.37 ms. (sink=0)
+Trial thp_shared_bare completed.
+==========================================================
+Running Hermit Trial: thp_shared_bpftrace
+==========================================================
+  [Reset] Dropping caches and compacting memory...
+  --- [Checkpoint 1: Post-Allocation Memory State] ---
+      pgmajfault             : +35
+      thp_fault_alloc        : +512
+      thp_split_page         : +323
+      thp_swpout_fallback    : +323
+      thp_swpout_fallback    : +323
+  [Tracing] Attaching bpftrace on housekeeping cores...
+  [Eviction] Setting memory.high = 0...
+  [Eviction] Completed. Anonymous memory in RAM: 24576 bytes.
+  --- [Checkpoint 2: Post-Eviction Swap State] ---
+      pgmajfault             : +292
+      thp_split_page         : +189
+      thp_swpout_fallback    : +189
+      thp_swpout_fallback    : +189
+  [Restore] Resetting memory.high = max for swap-in...
+  --- [Checkpoint 3: Post-Swapin Resolution State] ---
+      pgmajfault             : +262,179
+[PID 101917] Populated 1024 MB (2MB THP) in 212.12 ms.
+[PID 101917] Forked child PID 101919 for shared rmap.
+[PID 101917] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 101917] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 101917] Swap-in completed in 1297.19 ms. (sink=0)
+Trial thp_shared_bpftrace completed.
+
+All Hermit trials finished. Results and Hermit stats saved in ./results_hermit_overhead/

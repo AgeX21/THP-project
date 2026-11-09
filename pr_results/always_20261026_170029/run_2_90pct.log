@@ -1,0 +1,29 @@
+============================================================
+Run: 2 | THP: always | Percent: 90% | Limit: 4638564680 bytes
+Date: Mon Oct 26 05:01:44 PM CET 2026
+============================================================
+  [Reclaim] 4. Setting memory.max = 4638564680 bytes and memory.high = max...
+Resetting Hermit stats...
+Cgroup events BEFORE run:
+low 0
+high 19
+max 0
+oom 0
+oom_kill 0
+WARNING: PR process died prematurely!
+
+Cgroup memory.current AFTER run:
+352256
+Cgroup memory.events AFTER run:
+low 0
+high 19
+max 8
+oom 0
+oom_kill 0
+Hermit stats AFTER run:
+13 0 0
+#(On-demand Swapin): 13
+#(Prefetch Swapin) : 0
+#(Hiton Swap Cache): 0
+Prefetch Precentage: 0.00
+Prefetch Accuracy  : 0.00

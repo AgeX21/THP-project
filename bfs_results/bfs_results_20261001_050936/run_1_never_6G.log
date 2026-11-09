@@ -1,0 +1,56 @@
+============================================================
+BFS / HERMIT RUN
+============================================================
+
+Date           : Thu Oct  1 05:09:37 AM CEST 2026
+THP            : never
+Memory limit   : 6G
+BFS command    : OMP_NUM_THREADS=8 taskset -c 0-7 ./bfs -u 25 -n 5
+
+THP state:
+always madvise [never]
+
+THP setting: always madvise [never]
+memory.max:  6442450944 bytes
+Hermit stats BEFORE run:
+0 0 0
+#(On-demand Swapin): 0
+#(Prefetch Swapin) : 0
+#(Hiton Swap Cache): 0
+Prefetch Precentage: 0.00
+Prefetch Accuracy  : 0.00
+Cgroup events BEFORE run:
+low 0
+high 0
+max 19
+oom 0
+oom_kill 0
+Generate Time:       1.20229
+Build Time:          25.47980
+Graph has 33554432 nodes and 536870662 undirected edges for degree: 15
+Trial Time:          0.57564
+Trial Time:          0.22897
+Trial Time:          0.24263
+Trial Time:          0.22859
+Trial Time:          0.25107
+Average Time:        0.30538
+BFS exit code : 0
+Runtime       : 32.517633 seconds
+
+Cgroup memory.current AFTER run:
+311296
+
+Cgroup memory.events AFTER run:
+low 0
+high 0
+max 266
+oom 0
+oom_kill 0
+
+Hermit stats AFTER run:
+974806 851594 851525
+#(On-demand Swapin): 974806
+#(Prefetch Swapin) : 851594
+#(Hiton Swap Cache): 851525
+Prefetch Precentage: 0.47
+Prefetch Accuracy  : 1.00

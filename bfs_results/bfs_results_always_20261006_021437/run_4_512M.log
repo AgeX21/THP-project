@@ -1,0 +1,49 @@
+============================================================
+Run: 4 | THP: always | Limit: 512M
+Date: Tue Oct  6 02:19:09 AM CEST 2026
+============================================================
+  [Reclaim] 1. Re-initializing swap device and compacting memory...
+  [Reclaim] 2. Triggering deterministic swap-out (memory.high = 0)...
+  [Reclaim] Swap-out complete. Resident anon: 0 bytes, current: 9277440 bytes.
+  [Reclaim] 3. Evicting clean physical frames from SwapCached...
+  [Reclaim] 4. Setting memory.max = 512M and memory.high = max...
+Resetting Hermit stats...
+Cgroup events BEFORE run:
+low 0
+high 0
+max 645
+oom 0
+oom_kill 0
+Trial Time:          3.00122
+Trial Time:          2.78663
+Trial Time:          3.37435
+Trial Time:          2.54673
+Trial Time:          3.16899
+Trial Time:          3.33097
+Trial Time:          2.76696
+Trial Time:          3.03979
+Trial Time:          2.71549
+Trial Time:          3.00897
+Trial Time:          3.17428
+Trial Time:          2.41855
+Trial Time:          2.75824
+Trial Time:          3.14328
+Trial Time:          2.74469
+Trial Time:          3.40368
+Average Time:        2.96143
+
+Cgroup memory.current AFTER run:
+1159168
+Cgroup memory.events AFTER run:
+low 0
+high 0
+max 950
+oom 0
+oom_kill 0
+Hermit stats AFTER run:
+42423776 0 0
+#(On-demand Swapin): 42423776
+#(Prefetch Swapin) : 0
+#(Hiton Swap Cache): 0
+Prefetch Precentage: 0.00
+Prefetch Accuracy  : 0.00

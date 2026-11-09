@@ -1,0 +1,9 @@
+
+ Performance counter stats for process id '100707':
+
+     3,128,594,067      cycles                                                      
+     2,725,501,433      instructions              #    0.87  insn per cycle         
+        59,371,598      L1-icache-load-misses                                       
+
+       1.220775326 seconds time elapsed
+

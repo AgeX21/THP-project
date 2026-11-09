@@ -1,0 +1,9 @@
+
+ Performance counter stats for process id '101523':
+
+     2,878,418,436      cycles                                                      
+     1,794,860,782      instructions              #    0.62  insn per cycle         
+         9,752,228      L1-icache-load-misses                                       
+
+       2.510927666 seconds time elapsed
+
