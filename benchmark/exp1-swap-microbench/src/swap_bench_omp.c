@@ -137,21 +137,10 @@ int main(int argc, char **argv) {
 
     // 3. Parallel population
     uint64_t t0 = get_time_ns();
-    if(is_read)
-    {
-        #pragma omp parallel for schedule(static)
-        for (size_t p = 0; p < total_pages; p++) {
-            char temp = ((volatile char *)buffer)[p * PAGE_SIZE];
-        }
+    #pragma omp parallel for schedule(static)
+    for (size_t p = 0; p < total_pages; p++) {
+        buffer[p * PAGE_SIZE] = (char)(p & 0xFF);
     }
-    else
-    {
-        #pragma omp parallel for schedule(static)
-        for (size_t p = 0; p < total_pages; p++) {
-            buffer[p * PAGE_SIZE] = (char)(p & 0xFF);
-        }
-    }
-    
     uint64_t pop_time = get_time_ns() - t0;
 
     printf("[PID %d] Populated %zu MB (Alloc: %zu MB, WSS: %zu MB, %s, Threads: %d, Pattern: %s) in %.2f ms.\n",
@@ -181,9 +170,16 @@ int main(int argc, char **argv) {
     // 5. Parallel Swap-In
     int total_sink = 0;
     t0 = get_time_ns();
-    #pragma omp parallel for reduction(+:total_sink) schedule(static)
-    for (size_t p = 0; p < total_pages; p++) {
-        total_sink += (int)buffer[page_indices[p] * PAGE_SIZE];
+    if (is_read) {
+        #pragma omp parallel for reduction(+:total_sink) schedule(static)
+        for (size_t p = 0; p < total_pages; p++) {
+            total_sink += (int)((volatile char *)buffer)[page_indices[p] * PAGE_SIZE];
+        }
+    } else {
+        #pragma omp parallel for schedule(static)
+        for (size_t p = 0; p < total_pages; p++) {
+            ((volatile char *)buffer)[page_indices[p] * PAGE_SIZE] = (char)(p & 0xFF);
+        }
     }
     uint64_t swapin_time = get_time_ns() - t0;
 

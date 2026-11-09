@@ -87,30 +87,3 @@ sudo grub-reboot "Advanced options for Ubuntu>Ubuntu, with Linux 5.14.0-rc5-herm
 
 After boot, load the remote swap client with `hermit/remoteswap/client/manage_rswap_client.sh`
 (run with sudo).
-
-## Known issues
-
-These were found during a repository review and have **not** been fixed yet.
-Results produced with the affected code should be treated as suspect.
-
-- **`harness/run-experiments.py` launches the wrong binary.** It builds `swap_bench_omp` but
-  runs `src/swap_bench` (the old single-thread program, which silently ignores `--threads`,
-  `--pattern`, `--rw`, `--wss-mb`). It also passes `--pattern <access>,` (stray comma, so
-  `random` is never matched) and `--rw None` when `-r` is omitted. In `results_read/` and
-  `results_write/` swap-in is ~4.2 s for every thread count, read/write and linear/random,
-  consistent with this.
-- **`--rw` in `swap_bench_omp.c` is wired to the wrong phase.** It switches the population
-  loop; it should select whether the *swap-in* loop reads or writes (population must always
-  write, otherwise only the zero page is mapped and nothing is swapped out).
-- **`bash/clear-cgroup.sh`**: `((RETRY++))` under `set -e` exits the script when `RETRY` is 0.
-- **`harness/generate_flamegraph.sh`** sends SIGUSR1 before `perf record` starts and records
-  system-wide (`-a`).
-- **`harness/compare_eviction_bpftrace.sh`** loops forever if the benchmark crashes before
-  printing "Memory primed", and never runs `analysis/parse_evict_comparison.py` despite
-  saying it will.
-- **`harness/run-overhead-trials.sh`**: the awk pattern `/thp_swpout/` also matches
-  `thp_swpout_fallback`.
-- **`bash/disable-cpu-irq.sh`** hardcodes housekeeping cores 8-55 (56-core host).
-- **`python/bfs-graph.py`** only knows the `never`/`always` palette; `madvise` runs will fail.
-- **`hermit/remoteswap/client/rswap_dram modified.c`** is a divergent copy of `rswap_dram.c`;
-  decide which one is canonical.

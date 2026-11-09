@@ -144,8 +144,8 @@ def execute_trial(trial_id: int, iteration: int, mode: str, sharing: str, access
 
     bench_cmd = (
         f"echo $$ > {HERMIT_CGROUP}/cgroup.procs && "
-        f"exec taskset -c {cpu_mask} {SRC_DIR}/swap_bench --mode {mode} --sharing {sharing} "
-        f"--size-mb {size_mb} --wss-mb {wss_mb} --threads {threads} --pattern {access}, --rw {rw}"
+        f"exec taskset -c {cpu_mask} {SRC_DIR}/swap_bench_omp --mode {mode} --sharing {sharing} "
+        f"--size-mb {size_mb} --wss-mb {wss_mb} --threads {threads} --pattern {access} --rw {rw}"
     )
 
     t_total_start = time.perf_counter()
@@ -286,7 +286,8 @@ def main():
     parser.add_argument("--size-mb", type=int, default=1024, help="Total allocation buffer size in MB (default: 1024)")
     parser.add_argument("--wss-mb", type=int, default=None, help="Active working set size in MB (default: matches size-mb)")
     parser.add_argument("-t", "--threads", type=int, default=1, help="Number of OpenMP worker threads (default: 1)")
-    parser.add_argument("-r", "--rw", type=str, default=None, help="Read or write mode (default: write)")
+    parser.add_argument("-r", "--rw", choices=["read", "write"], default="write",
+                        help="Whether the swap-in phase reads or writes each page (default: write)")
     args = parser.parse_args()
 
     wss_mb = args.wss_mb if args.wss_mb is not None else args.size_mb
