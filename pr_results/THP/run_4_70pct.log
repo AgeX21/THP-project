@@ -1,0 +1,46 @@
+============================================================
+Run: 4 | THP: always | Percent: 70% | Limit: 3607772529 bytes
+Date: Mon Nov  9 01:34:38 PM CET 2026
+============================================================
+  [Reclaim] 4. Setting memory.max = 3607772529 bytes and memory.high = max...
+Resetting Hermit stats...
+Cgroup events BEFORE run:
+low 0
+high 0
+max 4457
+oom 0
+oom_kill 0
+Trial Time:          7.40719
+Trial Time:          7.23827
+Trial Time:          6.82449
+Trial Time:          6.78075
+Trial Time:          6.74329
+Trial Time:          6.90763
+Trial Time:          7.09373
+Trial Time:          6.91816
+Trial Time:          7.34758
+Trial Time:          7.10975
+Trial Time:          7.10930
+Trial Time:          7.27603
+Trial Time:          6.94869
+Trial Time:          6.92088
+Trial Time:          7.16393
+Trial Time:          7.16704
+Average Time:        7.05980
+Waiting for input
+
+Cgroup memory.current AFTER run:
+3401904128
+Cgroup memory.events AFTER run:
+low 0
+high 0
+max 5155
+oom 0
+oom_kill 0
+Hermit stats AFTER run:
+41959127 0 0
+#(On-demand Swapin): 41959127
+#(Prefetch Swapin) : 0
+#(Hiton Swap Cache): 0
+Prefetch Precentage: 0.00
+Prefetch Accuracy  : 0.00

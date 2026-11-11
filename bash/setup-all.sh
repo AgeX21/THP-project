@@ -14,7 +14,7 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 ./set-cpu-preference.sh
 ./disable-cpu-irq.sh
 # ./setup-nullblk.sh
-./manage-khugepaged.sh disable
+./manage-khugepaged.sh disable --thp-mode madvise
 ./setup-cgroup.sh
 
 ./verify-environment-setup.sh --cpus 0-7

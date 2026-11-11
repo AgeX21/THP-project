@@ -62,6 +62,10 @@ def reset_environment():
     """Safe reset without the lru_add_drain_all deadlock."""
     with open("/proc/sys/vm/drop_caches", "w") as f:
         f.write("3\n")
+    with open(HERMIT_CGROUP / "memory.high", "w") as f:
+        f.write("max\n")
+    with open(HERMIT_CGROUP / "memory.max", "w") as f:
+        f.write("max\n")
     if SYSCALLER_PY.exists():
         subprocess.run(["python3", str(SYSCALLER_PY), "reset"], 
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
@@ -115,7 +119,7 @@ def wait_for_eviction(target_pid: int, timeout=45) -> Tuple[float, int, int, boo
             raise RuntimeError(f"Benchmark PID {target_pid} died during eviction!")
 
         anon_bytes = get_cgroup_anon_bytes()
-        if anon_bytes <= 65536: # < 64 KB
+        if anon_bytes <= 2*65536: # < 64 KB
             break
 
         time.sleep(0.05)
