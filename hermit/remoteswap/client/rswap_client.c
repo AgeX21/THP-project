@@ -37,7 +37,14 @@ int __init rswap_cpu_init(void)
 		goto out;
 	}
 
-#ifdef RSWAP_KERNEL_SUPPORT
+#ifdef RSWAP_BLK
+	/*
+	 * Block-device variant: the remote memory is exposed as /dev/<disk>
+	 * and used as a normal swap area (see rswap_blk.c). It must NOT also
+	 * register as a frontswap backend: frontswap_store() is called before
+	 * any THP-aware code and only ever transfers one 4 KB page.
+	 */
+#elif defined(RSWAP_KERNEL_SUPPORT)
 	// Enable the frontswap path
 	if (!frontswap_enabled()) {
 		ret = rswap_register_frontswap();
@@ -68,7 +75,9 @@ void __exit rswap_cpu_exit(void)
 	printk(" Prepare to remove the CPU Server module.\n");
 	rswap_client_exit();
 
+#ifndef RSWAP_BLK
 	rswap_deregister_frontswap();
+#endif
 	printk(" Remove CPU Server module DONE.\n");
 	return;
 }

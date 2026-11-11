@@ -115,6 +115,53 @@ cd remoteswap/client
 sudo ./manage_rswap_client.sh uninstall
 ```
 
+## Whole-THP swapping (block-device backends)
+
+The frontswap backend above sees one 4 KB page per call and uses a swapfile, and Linux 5.14 only allocates
+THP-sized swap clusters on a **non-rotational block device** (`SWP_BLKDEV` + `cluster_info`, see
+`mm/swapfile.c: get_swap_pages()`). So with the frontswap backend every THP is split before swap-out
+(`thp_swpout_fallback` in `/proc/vmstat`) and 512 separate RDMA writes are issued.
+
+Two additional build variants expose the remote memory as a block device that is used directly as the
+swap area, so a THP is written with one 2 MB bio / one RDMA WRITE:
+
+```bash
+cd remoteswap/client
+make BACKEND=RDMA_BLK      # remote memory over RDMA  -> /dev/hermitrdma
+make BACKEND=DRAM_BLK      # local DRAM, no RDMA      -> /dev/hermitdram
+# (BACKEND unset = original frontswap backend, BACKEND=DRAM = original DRAM frontswap backend)
+
+# load the module and create/activate the swap area on the block device
+DISK_NAME=hermitrdma ./script.sh install       # RDMA_BLK  (DISK_NAME defaults to hermitdram)
+./script.sh install                            # DRAM_BLK
+```
+
+These variants do **not** register as a frontswap backend. They lose Hermit's frontswap-only features
+(async store via `store_on_core`/`poll_store`, `load_async`, `peek_load`): reads and writes complete
+synchronously inside `submit_bio()`. Keep the frontswap backend as the baseline for comparisons.
+The memory server needs no change.
+
+### THP swap-in
+
+Linux 5.14 swaps in order-0 pages only, so after a THP was swapped out whole, its 512 pages would come
+back one 4 KB fault at a time. The Hermit kernel carries an optional patch (`mm/khugepaged.c:
+hermit_thp_swapin()`, hook in `do_swap_page_profiling()`) that reads the whole 2 MB with one I/O and maps
+it with a PMD when all 512 swap entries of the THP are still intact:
+
+```bash
+echo Y > /sys/kernel/debug/hermit/thp_swapin
+echo N > /sys/kernel/debug/hermit/speculative_lock   # REQUIRED: it faults without mmap_lock
+```
+
+It only applies to a block-device swap area, with THP enabled for the vma (`madvise` + `MADV_HUGEPAGE`, or
+`always`). Anything else falls back to the normal 4 KB swap-in. Check `thp_swpout`, `thp_swpout_fallback`,
+`thp_swpin` and `thp_swpin_fallback` in `/proc/vmstat`. A 4 KB fault in an eligible region now reads 2 MB,
+and installing the PMD takes the mmap_lock for writing, so expect read amplification and contention
+with many threads.
+
+`client/tests/thp_swap_test.c` writes a pattern into THP-backed memory, pages it out, reads it back in random
+order and prints the counters above (see its header for usage).
+
 ## Acknowledgement
 The codebase is largely adopted from Fastswap (https://github.com/clusterfarmem/fastswap) and Canvas (https://github.com/uclasystem/canvas).
 

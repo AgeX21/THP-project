@@ -1,0 +1,507 @@
+diff --git a/include/linux/hermit.h b/include/linux/hermit.h
+index 756c8dd..b144bd6 100755
+--- a/include/linux/hermit.h
++++ b/include/linux/hermit.h
+@@ -22,6 +22,7 @@ enum hmt_ctl_flag_type {
+ 	HMT_SPEC_LOCK,
+ 	HMT_LAZY_POLL,
+ 	HMT_APT_RECLAIM,
++	HMT_THP_SWAPIN, /* swap in a whole THP when its 512 swap slots are intact */
+ 	NUM_HMT_CTL_FLAGS
+ };
+ 
+diff --git a/include/linux/khugepaged.h b/include/linux/khugepaged.h
+index 2fcc018..62c34d2 100755
+--- a/include/linux/khugepaged.h
++++ b/include/linux/khugepaged.h
+@@ -17,6 +17,15 @@ extern void __khugepaged_exit(struct mm_struct *mm);
+ extern int khugepaged_enter_vma_merge(struct vm_area_struct *vma,
+ 				      unsigned long vm_flags);
+ extern void khugepaged_min_free_kbytes_update(void);
++#ifdef CONFIG_SWAP
++extern vm_fault_t hermit_thp_swapin(struct vm_fault *vmf, swp_entry_t entry);
++#else
++static inline vm_fault_t hermit_thp_swapin(struct vm_fault *vmf,
++					   swp_entry_t entry)
++{
++	return 0;
++}
++#endif
+ #ifdef CONFIG_SHMEM
+ extern void collapse_pte_mapped_thp(struct mm_struct *mm, unsigned long addr);
+ #else
+@@ -92,6 +101,11 @@ static inline void collapse_pte_mapped_thp(struct mm_struct *mm,
+ static inline void khugepaged_min_free_kbytes_update(void)
+ {
+ }
++static inline vm_fault_t hermit_thp_swapin(struct vm_fault *vmf,
++					   swp_entry_t entry)
++{
++	return 0;
++}
+ #endif /* CONFIG_TRANSPARENT_HUGEPAGE */
+ 
+ #endif /* _LINUX_KHUGEPAGED_H */
+diff --git a/include/linux/swap.h b/include/linux/swap.h
+index bf1028f..11be67a 100755
+--- a/include/linux/swap.h
++++ b/include/linux/swap.h
+@@ -579,6 +579,7 @@ extern unsigned int count_swap_pages(int, int);
+ extern sector_t swapdev_block(int, pgoff_t);
+ extern int page_swapcount(struct page *);
+ extern int __swap_count(swp_entry_t entry);
++extern bool swap_entries_exclusive(swp_entry_t entry, unsigned int nr);
+ extern int __swp_swapcount(swp_entry_t entry);
+ extern int swp_swapcount(swp_entry_t entry);
+ extern struct swap_info_struct *page_swap_info(struct page *);
+@@ -768,6 +769,11 @@ static inline int __swap_count(swp_entry_t entry)
+ 	return 0;
+ }
+ 
++static inline bool swap_entries_exclusive(swp_entry_t entry, unsigned int nr)
++{
++	return false;
++}
++
+ static inline int __swp_swapcount(swp_entry_t entry)
+ {
+ 	return 0;
+diff --git a/include/linux/vm_event_item.h b/include/linux/vm_event_item.h
+index 0fddb82..387bad5 100755
+--- a/include/linux/vm_event_item.h
++++ b/include/linux/vm_event_item.h
+@@ -103,6 +103,8 @@ enum vm_event_item { PGPGIN, PGPGOUT, PSWPIN, PSWPOUT,
+ 		THP_ZERO_PAGE_ALLOC_FAILED,
+ 		THP_SWPOUT,
+ 		THP_SWPOUT_FALLBACK,
++		THP_SWPIN, /* [THP swap-in] whole THP read from swap in one I/O */
++		THP_SWPIN_FALLBACK, /* [THP swap-in] gave up, fell back to 4 KB swap-in */
+ #endif
+ #ifdef CONFIG_MEMORY_BALLOON
+ 		BALLOON_INFLATE,
+diff --git a/mm/hermit.c b/mm/hermit.c
+index 759cde8..2d34302 100755
+--- a/mm/hermit.c
++++ b/mm/hermit.c
+@@ -34,6 +34,7 @@ const char *hmt_ctl_flag_names[NUM_HMT_CTL_FLAGS] = {
+ 	"speculative_lock",
+ 	"lazy_poll",
+ 	"apt_reclaim",
++	"thp_swapin",
+ };
+ 
+ unsigned hmt_ctl_vars[NUM_HMT_CTL_VARS];
+diff --git a/mm/khugepaged.c b/mm/khugepaged.c
+index b0412be..defa518 100755
+--- a/mm/khugepaged.c
++++ b/mm/khugepaged.c
+@@ -18,6 +18,8 @@
+ #include <linux/page_idle.h>
+ #include <linux/swapops.h>
+ #include <linux/shmem_fs.h>
++#include <linux/frontswap.h> /* [THP swap-in] frontswap_enabled() */
++#include <linux/hermit.h> /* [THP swap-in] hmt_ctl_flag() */
+ 
+ #include <asm/tlb.h>
+ #include <asm/pgalloc.h>
+@@ -1216,6 +1218,255 @@ out_nolock:
+ 	return;
+ }
+ 
++#ifdef CONFIG_SWAP
++/*
++ * [THP swap-in] Do the HPAGE_PMD_NR PTEs of the page table @pte all still hold
++ * the swap entries of the swap slots @base ... @base + HPAGE_PMD_NR - 1, in
++ * order?  That is the state a THP is left in by a whole-THP swap-out followed
++ * by no faults at all.
++ *
++ * Caller holds the page table lock, or owns the page table because it has
++ * already cleared the pmd.  *@soft_dirty is set if any entry has soft-dirty.
++ */
++static bool thp_swapin_ptes_intact(pte_t *pte, swp_entry_t base,
++				   bool *soft_dirty)
++{
++	unsigned long base_off = swp_offset(base);
++	unsigned int type = swp_type(base);
++	int i;
++
++	*soft_dirty = false;
++	for (i = 0; i < HPAGE_PMD_NR; i++) {
++		pte_t p = pte[i];
++		swp_entry_t e;
++
++		if (!is_swap_pte(p) || pte_swp_uffd_wp(p))
++			return false;
++		e = pte_to_swp_entry(p);
++		if (non_swap_entry(e) || swp_type(e) != type ||
++		    swp_offset(e) != base_off + i)
++			return false;
++		if (pte_swp_soft_dirty(p))
++			*soft_dirty = true;
++	}
++	return true;
++}
++
++/*
++ * [THP swap-in] Swap in the whole THP that @entry belongs to with one 2 MB
++ * read and map it with a PMD, instead of faulting its 512 pages in one by one.
++ *
++ * Linux 5.14 only swaps in order-0 pages. After a whole-THP swap-out a
++ * process holds 512 PTE swap entries, and nothing turns them back into a
++ * huge page. Mapping a fresh 2 MB page with PTEs does not help either: its
++ * page_count() would be 512, so every write fault would COW (copy 4 KB), and
++ * reclaim would split it again. So the page is installed as a PMD, the same
++ * way collapse_huge_page() does it, which requires the mmap_lock for writing
++ * (nobody may be walking the page table we throw away).
++ *
++ * Called from do_swap_page() with the mmap_lock held for reading and no page
++ * table lock, and with a reference on the swap device.
++ *
++ * Returns 0 if nothing was done: the caller carries on with the normal 4 KB
++ * swap-in. Otherwise returns VM_FAULT_RETRY with the mmap_lock released (the
++ * contract of a retried fault); the retried fault then finds either the new
++ * PMD or, if anything failed, takes the 4 KB path because FAULT_FLAG_TRIED
++ * disables this function.
++ */
++vm_fault_t hermit_thp_swapin(struct vm_fault *vmf, swp_entry_t entry)
++{
++	struct vm_area_struct *vma = vmf->vma;
++	struct mm_struct *mm = vma->vm_mm;
++	unsigned long haddr = vmf->address & HPAGE_PMD_MASK;
++	unsigned int idx = (vmf->address >> PAGE_SHIFT) & (HPAGE_PMD_NR - 1);
++	struct swap_info_struct *si = swp_swap_info(entry);
++	struct mmu_notifier_range range;
++	spinlock_t *pmd_ptl, *pte_ptl, *ptl;
++	pgtable_t pgtable;
++	struct page *new_page;
++	swp_entry_t base;
++	pmd_t *pmd, _pmd;
++	pte_t *pte;
++	bool soft_dirty, intact;
++	int i;
++
++	/*
++	 * Cheap preconditions. Failing any of them means "not applicable", not
++	 * an error, so the mmap_lock is still ours and we return 0.
++	 */
++	/*
++	 * Hermit's speculative lock lets swap faults run without the mmap_lock,
++	 * which would not exclude the page table replacement below.
++	 */
++	if (hmt_ctl_flag(HMT_SPEC_LOCK))
++		return 0;
++	/* frontswap would transfer a single 4 KB page for a THP */
++	if (frontswap_enabled())
++		return 0;
++	/*
++	 * Only a block-device swap area hands out THP-aligned 512-slot
++	 * clusters (see get_swap_pages()), and only there can one bio read a
++	 * whole THP.
++	 */
++	if (!si || !(si->flags & SWP_BLKDEV))
++		return 0;
++	/*
++	 * We must be able to drop the mmap_lock and have the arch fault
++	 * handler retry, exactly once.
++	 */
++	if (!(vmf->flags & FAULT_FLAG_ALLOW_RETRY) ||
++	    (vmf->flags & (FAULT_FLAG_TRIED | FAULT_FLAG_RETRY_NOWAIT)))
++		return 0;
++	/* the entry must sit at its natural place inside a 512-slot cluster */
++	if ((swp_offset(entry) & (HPAGE_PMD_NR - 1)) != idx)
++		return 0;
++	if (haddr < vma->vm_start || haddr + HPAGE_PMD_SIZE > vma->vm_end)
++		return 0;
++	if (userfaultfd_armed(vma) || !hugepage_vma_check(vma, vma->vm_flags))
++		return 0;
++	if (pmd_trans_unstable(vmf->pmd))
++		return 0;
++
++	base = swp_entry(swp_type(entry), swp_offset(entry) - idx);
++
++	/*
++	 * Are all 512 PTEs still the intact swap entries of one THP, each
++	 * referenced exactly once? Anything partially faulted in, shared with
++	 * a forked child, or in the swap cache is left to the 4 KB path.
++	 */
++	pte = pte_offset_map_lock(mm, vmf->pmd, haddr, &ptl);
++	intact = thp_swapin_ptes_intact(pte, base, &soft_dirty) &&
++		 swap_entries_exclusive(base, HPAGE_PMD_NR);
++	pte_unmap_unlock(pte, ptl);
++	if (!intact)
++		return 0;
++
++	/*
++	 * From here on we always return VM_FAULT_RETRY: the mmap_lock is
++	 * dropped. The swap device reference of the caller stays held across
++	 * the I/O, so swapoff waits for us.
++	 */
++	mmap_read_unlock(mm);
++
++	new_page = alloc_pages_node(numa_node_id(), GFP_TRANSHUGE_LIGHT,
++				    HPAGE_PMD_ORDER);
++	if (!new_page)
++		goto fallback;
++	prep_transhuge_page(new_page);
++	/* may reclaim from the memcg: that is why no lock is held here */
++	if (mem_cgroup_charge(new_page, mm, GFP_KERNEL)) {
++		put_page(new_page);
++		goto fallback;
++	}
++
++	/*
++	 * Read all 512 pages with one I/O. swap_readpage() finds the swap
++	 * entry in page_private() and, with a block-device swap area, sends
++	 * one bio of thp_size(). Same trick as hermit_issue_read().
++	 */
++	__SetPageLocked(new_page);
++	__SetPageSwapBacked(new_page);
++	set_page_private(new_page, base.val);
++	swap_readpage(new_page, true);
++	set_page_private(new_page, 0);
++	if (unlikely(!PageUptodate(new_page)))
++		goto release_page;
++
++	mmap_write_lock(mm);
++	if (hugepage_vma_revalidate(mm, haddr, &vma))
++		goto out_up_write_free;
++	pmd = mm_find_pmd(mm, haddr);
++	if (!pmd)
++		goto out_up_write_free;
++
++	anon_vma_lock_write(vma->anon_vma);
++
++	mmu_notifier_range_init(&range, MMU_NOTIFY_CLEAR, 0, NULL, mm, haddr,
++				haddr + HPAGE_PMD_SIZE);
++	mmu_notifier_invalidate_range_start(&range);
++
++	pte = pte_offset_map(pmd, haddr);
++	pte_ptl = pte_lockptr(mm, pmd);
++
++	pmd_ptl = pmd_lock(mm, pmd);
++	/* gup_fast can't run on this range any more, and the TLB is clean */
++	_pmd = pmdp_collapse_flush(vma, haddr, pmd);
++	spin_unlock(pmd_ptl);
++	mmu_notifier_invalidate_range_end(&range);
++
++	/*
++	 * Someone may have faulted a page in while we were reading (we did not
++	 * hold the mmap_lock for that). Check everything again, now that no
++	 * fault can run, and empty the table so it can be deposited.
++	 */
++	spin_lock(pte_ptl);
++	intact = thp_swapin_ptes_intact(pte, base, &soft_dirty) &&
++		 swap_entries_exclusive(base, HPAGE_PMD_NR);
++	if (intact)
++		for (i = 0; i < HPAGE_PMD_NR; i++)
++			pte_clear(mm, haddr + i * PAGE_SIZE, pte + i);
++	spin_unlock(pte_ptl);
++	pte_unmap(pte);
++
++	if (!intact) {
++		spin_lock(pmd_ptl);
++		BUG_ON(!pmd_none(*pmd));
++		/* put the old page table back; never use set_pmd_at() for it */
++		pmd_populate(mm, pmd, pmd_pgtable(_pmd));
++		spin_unlock(pmd_ptl);
++		anon_vma_unlock_write(vma->anon_vma);
++		goto out_up_write_free;
++	}
++	anon_vma_unlock_write(vma->anon_vma);
++
++	/* the page contents must be visible before the PMD is */
++	smp_wmb();
++	pgtable = pmd_pgtable(_pmd);
++	_pmd = mk_huge_pmd(new_page, vma->vm_page_prot);
++	/* the swap copy is dropped below, so the page is the only copy: dirty */
++	_pmd = maybe_pmd_mkwrite(pmd_mkdirty(_pmd), vma);
++	if (soft_dirty)
++		_pmd = pmd_mksoft_dirty(_pmd);
++
++	spin_lock(pmd_ptl);
++	BUG_ON(!pmd_none(*pmd));
++	page_add_new_anon_rmap(new_page, vma, haddr, true);
++	lru_cache_add_inactive_or_unevictable(new_page, vma);
++	pgtable_trans_huge_deposit(mm, pmd, pgtable);
++	set_pmd_at(mm, haddr, pmd, _pmd);
++	update_mmu_cache_pmd(vma, haddr, pmd);
++	spin_unlock(pmd_ptl);
++
++	/* the page table itself stays accounted: it moved to the deposit */
++	add_mm_counter(mm, MM_ANONPAGES, HPAGE_PMD_NR);
++	add_mm_counter(mm, MM_SWAPENTS, -HPAGE_PMD_NR);
++
++	/*
++	 * Release the slots. swap_free() also drops the memcg swap charge of
++	 * each entry (swap_entry_free() -> mem_cgroup_uncharge_swap()), so
++	 * nothing else to uncharge here.
++	 */
++	for (i = 0; i < HPAGE_PMD_NR; i++)
++		swap_free(swp_entry(swp_type(base), swp_offset(base) + i));
++
++	count_vm_event(THP_SWPIN);
++	count_vm_event(PGMAJFAULT);
++	count_memcg_event_mm(mm, PGMAJFAULT);
++
++	mmap_write_unlock(mm);
++	return VM_FAULT_RETRY;
++
++out_up_write_free:
++	mmap_write_unlock(mm);
++release_page:
++	mem_cgroup_uncharge(new_page);
++	put_page(new_page);
++fallback:
++	count_vm_event(THP_SWPIN_FALLBACK);
++	return VM_FAULT_RETRY;
++}
++#endif /* CONFIG_SWAP */
++
+ static int khugepaged_scan_pmd(struct mm_struct *mm,
+ 			       struct vm_area_struct *vma,
+ 			       unsigned long address,
+diff --git a/mm/memory.c b/mm/memory.c
+index 6acb6f6..756f7a5 100755
+--- a/mm/memory.c
++++ b/mm/memory.c
+@@ -61,6 +61,7 @@
+ #include <linux/memcontrol.h>
+ #include <linux/mmu_notifier.h>
+ #include <linux/swapops.h>
++#include <linux/khugepaged.h> /* hermit_thp_swapin() */
+ #include <linux/elf.h>
+ #include <linux/gfp.h>
+ #include <linux/migrate.h>
+@@ -3708,6 +3709,21 @@ vm_fault_t do_swap_page_profiling(struct vm_fault *vmf, int *adc_pf_bits,
+ 	if (unlikely(!si))
+ 		goto out_profiling;
+ 
++	/*
++	 * [THP swap-in] If this entry is one of the 512 intact swap entries of
++	 * a swapped-out THP, bring the whole THP back with a single read. It
++	 * either does nothing (returns 0 and we carry on with the 4 KB path
++	 * below), or it has dropped the mmap_lock and asks for a retry.
++	 */
++	if (hmt_ctl_flag(HMT_THP_SWAPIN)) {
++		vm_fault_t thp_ret = hermit_thp_swapin(vmf, entry);
++
++		if (thp_ret) {
++			ret = thp_ret;
++			goto out_profiling;
++		}
++	}
++
+ 	pf_ts = pf_cycles_end();
+ 	adc_pf_breakdown_end(pf_breakdown, ADC_LOCK_GET_PTE, pf_ts);
+ 	adc_pf_breakdown_stt(pf_breakdown, ADC_LOOKUP_SWAPCACHE, pf_ts);
+diff --git a/mm/page_io.c b/mm/page_io.c
+index 56834f1..458f8aa 100755
+--- a/mm/page_io.c
++++ b/mm/page_io.c
+@@ -453,7 +453,7 @@ int swap_readpage(struct page *page, bool synchronous)
+ 
+ 		ret = mapping->a_ops->readpage(swap_file, page);
+ 		if (!ret)
+-			count_vm_event(PSWPIN);
++			count_vm_events(PSWPIN, thp_nr_pages(page));
+ 		goto out;
+ 	}
+ 
+@@ -465,7 +465,7 @@ int swap_readpage(struct page *page, bool synchronous)
+ 				unlock_page(page);
+ 			}
+ 
+-			count_vm_event(PSWPIN);
++			count_vm_events(PSWPIN, thp_nr_pages(page));
+ 			goto out;
+ 		}
+ 	}
+@@ -488,7 +488,7 @@ int swap_readpage(struct page *page, bool synchronous)
+ 		get_task_struct(current);
+ 		bio->bi_private = current;
+ 	}
+-	count_vm_event(PSWPIN);
++	count_vm_events(PSWPIN, thp_nr_pages(page));
+ 	bio_get(bio);
+ 	qc = submit_bio(bio);
+ 	while (synchronous) {
+@@ -541,7 +541,7 @@ int swap_readpage_async(struct page *page)
+ 
+ 		ret = mapping->a_ops->readpage(swap_file, page);
+ 		if (!ret)
+-			count_vm_event(PSWPIN);
++			count_vm_events(PSWPIN, thp_nr_pages(page));
+ 		goto out;
+ 	}
+ 
+@@ -553,7 +553,7 @@ int swap_readpage_async(struct page *page)
+ 				unlock_page(page);
+ 			}
+ 
+-			count_vm_event(PSWPIN);
++			count_vm_events(PSWPIN, thp_nr_pages(page));
+ 			goto out;
+ 		}
+ 	}
+@@ -576,7 +576,7 @@ int swap_readpage_async(struct page *page)
+ 		get_task_struct(current);
+ 		bio->bi_private = current;
+ 	}
+-	count_vm_event(PSWPIN);
++	count_vm_events(PSWPIN, thp_nr_pages(page));
+ 	bio_get(bio);
+ 	qc = submit_bio(bio);
+ 	while (synchronous) {
+diff --git a/mm/swapfile.c b/mm/swapfile.c
+index 0a04507..5ec58ba 100755
+--- a/mm/swapfile.c
++++ b/mm/swapfile.c
+@@ -1482,6 +1482,35 @@ int __swap_count(swp_entry_t entry)
+ 	return count;
+ }
+ 
++/*
++ * [THP swap-in] Are the @nr consecutive swap slots starting at @entry all in
++ * use by exactly one page-table mapping and by nothing else?
++ *
++ * That is: swap_map == 1 exactly, i.e. map count 1, no SWAP_HAS_CACHE (no
++ * swap cache page, nobody is reading it in), not bad, not a continuation.
++ * The check is lock-free and therefore only a hint; the caller must hold the
++ * mmap_lock for writing and the page table lock to make it stable (nobody
++ * can then add a swap cache page for a slot that only this mm references
++ * through the page table we are about to replace).
++ *
++ * The caller must hold a reference on the swap device
++ * (get_swap_device()), which keeps swap_map valid.
++ */
++bool swap_entries_exclusive(swp_entry_t entry, unsigned int nr)
++{
++	struct swap_info_struct *si = swp_swap_info(entry);
++	unsigned long offset = swp_offset(entry);
++	unsigned int i;
++
++	if (!si || offset + nr > READ_ONCE(si->max))
++		return false;
++
++	for (i = 0; i < nr; i++)
++		if (READ_ONCE(si->swap_map[offset + i]) != 1)
++			return false;
++	return true;
++}
++
+ static int swap_swapcount(struct swap_info_struct *si, swp_entry_t entry)
+ {
+ 	int count = 0;
+diff --git a/mm/vmstat.c b/mm/vmstat.c
+index 5f6c4d7..d5edaca 100755
+--- a/mm/vmstat.c
++++ b/mm/vmstat.c
+@@ -1304,6 +1304,8 @@ const char * const vmstat_text[] = {
+ 	"thp_zero_page_alloc_failed",
+ 	"thp_swpout",
+ 	"thp_swpout_fallback",
++	"thp_swpin",
++	"thp_swpin_fallback",
+ #endif
+ #ifdef CONFIG_MEMORY_BALLOON
+ 	"balloon_inflate",

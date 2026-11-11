@@ -3,12 +3,15 @@ set -Eeuo pipefail
 
 ### Configuration ###
 
-mem_server_ip="10.0.0.2"
-mem_server_port="9400"
+# Block-device swap (BACKEND=DRAM_BLK or BACKEND=RDMA_BLK):
+#   DRAM_BLK exposes /dev/hermitdram (default), RDMA_BLK exposes /dev/hermitrdma:
+#     DISK_NAME=hermitrdma ./script.sh install
+mem_server_ip="${MEM_SERVER_IP:-10.0.0.2}"
+mem_server_port="${MEM_SERVER_PORT:-9400}"
 
-SWAP_PARTITION_SIZE_GB=48
-SWAP_DEVICE="/dev/hermitdram"
-DISK_NAME="hermitdram"
+SWAP_PARTITION_SIZE_GB="${SWAP_PARTITION_SIZE_GB:-48}"
+DISK_NAME="${DISK_NAME:-hermitdram}"
+SWAP_DEVICE="/dev/${DISK_NAME}"
 MODULE_NAME="rswap-client"
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"

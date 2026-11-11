@@ -2,6 +2,9 @@
 #include <linux/hermit.h>
 
 #include "rswap_rdma.h"
+#ifdef RSWAP_BLK
+#include "rswap_blk.h"
+#endif
 
 /**
  * Wait for the finish of ALL the outstanding rdma_request
@@ -72,6 +75,23 @@ void fs_rdma_callback(struct ib_cq *cq, struct ib_wc *wc)
 	bool unlock = true;
 	int cpu;
 	enum rdma_queue_type type;
+
+	/*
+	 * Block-device request: the waiter owns the request and finishes the
+	 * bio itself, so only do the bookkeeping here. 'done' must be the last
+	 * access since the waiter frees the request as soon as it sees it.
+	 */
+	if (rdma_req->blk) {
+		if (unlikely(wc->status != IB_WC_SUCCESS))
+			pr_err("%s status is not success, it is=%d\n", __func__,
+			       wc->status);
+		rdma_req->status = wc->status;
+		atomic_dec(&rdma_queue->rdma_post_counter);
+		ib_dma_unmap_page(ibdev, rdma_req->dma_addr, rdma_req->len,
+				  rdma_req->dir);
+		atomic_set_release(&rdma_req->done, 1);
+		return;
+	}
 
 #if defined(RSWAP_KERNEL_SUPPORT) && RSWAP_KERNEL_SUPPORT >= 3
 	unlock = !hmt_ctl_flag(HMT_LAZY_POLL);
@@ -160,6 +180,7 @@ int fs_build_rdma_wr(struct rdma_session_context *rdma_session,
 	struct ib_device *dev = rdma_session->rdma_dev->dev;
 
 	rdma_req->page = page;
+	rdma_req->blk = false; // kmem_cache_alloc() does not zero the object
 
 	dir = type == QP_STORE ? DMA_TO_DEVICE : DMA_FROM_DEVICE;
 	rdma_req->dma_addr = ib_dma_map_page(dev, page, 0, PAGE_SIZE, dir);
@@ -372,6 +393,129 @@ int rswap_frontswap_peek_store(int cpu)
 	return peek_rdma_queue(rdma_queue);
 }
 
+#ifdef RSWAP_BLK
+/**
+ * Block-device data path: synchronously move [len] bytes between memory and
+ * the remote memory pool at byte offset [off].
+ *
+ * One RDMA WR per call, one SGE: a THP is a single 2 MB WR instead of 512
+ * 4 KB WRs. A request that would cross a remote chunk boundary is split (this
+ * cannot happen for THP swap clusters, which are 2 MB aligned, but a generic
+ * bio is not guaranteed to be).
+ *
+ * May be called with preemption disabled (Hermit's hermit_issue_read does),
+ * so everything here is non-sleeping: the request lives on the stack and the
+ * queue is serialised with its spinlock while we poll for the completion.
+ */
+static int rswap_blk_rdma_xfer_one(struct page *page, unsigned int page_off,
+				   unsigned int len, u64 off, bool write)
+{
+	struct rdma_session_context *rdma_session = &rdma_session_global;
+	struct ib_device *dev = rdma_session->rdma_dev->dev;
+	enum dma_data_direction dir = write ? DMA_TO_DEVICE : DMA_FROM_DEVICE;
+	struct remote_chunk *chunk;
+	struct rswap_rdma_queue *rdma_queue;
+	struct fs_rdma_req req;
+	const struct ib_send_wr *bad_wr;
+	unsigned long flags;
+	unsigned long waited = 0;
+	size_t chunk_idx = off >> CHUNK_SHIFT;
+	int cpu, ret;
+
+	if (unlikely(chunk_idx >= rdma_session->remote_mem_pool.chunk_num))
+		return -EIO;
+	chunk = &rdma_session->remote_mem_pool.chunks[chunk_idx];
+	if (unlikely(chunk->chunk_state != MAPPED))
+		return -EIO;
+
+	memset(&req, 0, sizeof(req));
+	req.blk = true;
+	req.len = len;
+	req.dir = dir;
+	req.page = page;
+	req.dma_addr = ib_dma_map_page(dev, page, page_off, len, dir);
+	if (unlikely(ib_dma_mapping_error(dev, req.dma_addr)))
+		return -ENOMEM;
+
+	req.cqe.done = fs_rdma_callback;
+	req.sge.addr = req.dma_addr;
+	req.sge.length = len;
+	req.sge.lkey = rdma_session->rdma_dev->pd->local_dma_lkey;
+
+	req.rdma_wr.wr.next = NULL;
+	req.rdma_wr.wr.wr_cqe = &req.cqe;
+	req.rdma_wr.wr.sg_list = &req.sge;
+	req.rdma_wr.wr.num_sge = 1;
+	req.rdma_wr.wr.opcode = write ? IB_WR_RDMA_WRITE : IB_WR_RDMA_READ;
+	req.rdma_wr.wr.send_flags = IB_SEND_SIGNALED;
+	req.rdma_wr.remote_addr = chunk->remote_addr + (off & CHUNK_MASK);
+	req.rdma_wr.rkey = chunk->remote_rkey;
+
+	ib_dma_sync_single_for_device(dev, req.dma_addr, len, dir);
+
+	/*
+	 * Any CPU may pick any queue after a migration, so the QP and its
+	 * direct-polled CQ are serialised by the queue's lock rather than by
+	 * per-CPU exclusivity.
+	 */
+	cpu = raw_smp_processor_id() % online_cores;
+	rdma_queue = get_rdma_queue(rdma_session, cpu,
+				    write ? QP_STORE : QP_LOAD_SYNC);
+	req.rdma_queue = rdma_queue;
+
+	spin_lock_irqsave(&rdma_queue->cq_lock, flags);
+	atomic_inc(&rdma_queue->rdma_post_counter);
+	ret = ib_post_send(rdma_queue->qp, &req.rdma_wr.wr, &bad_wr);
+	if (unlikely(ret)) {
+		atomic_dec(&rdma_queue->rdma_post_counter);
+		spin_unlock_irqrestore(&rdma_queue->cq_lock, flags);
+		ib_dma_unmap_page(dev, req.dma_addr, len, dir);
+		pr_err("%s: ib_post_send failed: %d\n", __func__, ret);
+		return -EIO;
+	}
+
+	/*
+	 * The request is on our stack, so we must not return before its
+	 * completion has been reaped, even if that takes unreasonably long.
+	 */
+	while (!atomic_read_acquire(&req.done)) {
+		ib_process_cq_direct(rdma_queue->cq, 16);
+		cpu_relax();
+		if (unlikely(++waited == 1UL << 28)) {
+			pr_warn("%s: RDMA %s of %u bytes still pending\n",
+				__func__, write ? "write" : "read", len);
+			waited = 0;
+		}
+	}
+	spin_unlock_irqrestore(&rdma_queue->cq_lock, flags);
+
+	return req.status == IB_WC_SUCCESS ? 0 : -EIO;
+}
+
+static int rswap_blk_rdma_xfer(struct page *page, unsigned int page_off,
+			       unsigned int len, u64 off, bool write)
+{
+	const u64 chunk_size = (u64)1 << CHUNK_SHIFT;
+
+	while (len) {
+		unsigned int n =
+			min_t(u64, len, chunk_size - (off & CHUNK_MASK));
+		int ret = rswap_blk_rdma_xfer_one(page, page_off, n, off, write);
+
+		if (ret)
+			return ret;
+		page_off += n;
+		off += n;
+		len -= n;
+	}
+	return 0;
+}
+
+static const struct rswap_blk_ops rswap_blk_rdma_ops = {
+	.xfer = rswap_blk_rdma_xfer,
+};
+#endif // RSWAP_BLK
+
 static void rswap_invalidate_page(unsigned type, pgoff_t offset)
 {
 	return;
@@ -483,6 +627,29 @@ int rswap_client_init(char *_server_ip, int _server_port, int _mem_size)
 		goto out;
 	}
 
+#ifdef RSWAP_BLK
+	{
+		/*
+		 * Expose the remote pool as a block device. The server may have
+		 * granted fewer chunks than requested (chunk_num is overwritten
+		 * by its FREE_SIZE reply), so never advertise more than we hold.
+		 */
+		u64 avail = (u64)rdma_session_global.remote_mem_pool.chunk_num *
+			    REGION_SIZE_GB * ONE_GB;
+		u64 want = (u64)_mem_size * ONE_GB;
+
+		ret = rswap_blk_register("hermitrdma", min(avail, want),
+					 &rswap_blk_rdma_ops);
+		if (unlikely(ret)) {
+			pr_err("%s, rswap_blk_register failed: %d\n", __func__,
+			       ret);
+			rswap_disconnect_and_collect_resource(
+				&rdma_session_global);
+			goto out;
+		}
+	}
+#endif
+
 out:
 	return ret;
 }
@@ -490,6 +657,10 @@ out:
 void rswap_client_exit(void)
 {
 	int ret;
+#ifdef RSWAP_BLK
+	// Stop accepting I/O before tearing down the queues it uses.
+	rswap_blk_unregister();
+#endif
 	ret = rswap_disconnect_and_collect_resource(&rdma_session_global);
 	if (unlikely(ret)) {
 		pr_err("%s,  failed.\n", __func__);
