@@ -1,0 +1,51 @@
+--- a/mm/hermit_utils.c
++++ b/mm/hermit_utils.c
+@@ -11,10 +11,14 @@
+ {
+ 	struct hmt_swap_ctrl *hmt_sc = &memcg->hmt_sc;
+ 	int next_sthd_cnt;
++	unsigned long flags;
+ 	int i;
+ 	// BUG_ON(mm != current->mm);
++	/* irqsave: the memcg charge path can run with irqs already disabled
++	 * (e.g. an accounted xa_node allocation under xa_lock_irq); an
++	 * unconditional _irq unlock would re-enable them there. */
+ 	if (!mm || mem_cgroup_is_root(memcg) ||
+-	    !spin_trylock_irq(&memcg->hmt_sc.lock))
++	    !spin_trylock_irqsave(&memcg->hmt_sc.lock, flags))
+ 		return;
+ 
+ 	if (!hmt_sc->mm)
+@@ -34,7 +38,7 @@
+ 	hmt_update_swap_ctrl(memcg, hmt_sc);
+ 	next_sthd_cnt = hmt_get_sthd_cnt(memcg, hmt_sc);
+ 	atomic_set(&hmt_sc->sthd_cnt, next_sthd_cnt);
+-	spin_unlock_irq(&hmt_sc->lock);
++	spin_unlock_irqrestore(&hmt_sc->lock, flags);
+ 	for (i = 0; i < next_sthd_cnt; i++)
+ 		schedule_work_on(hmt_sthd_cores[i], &memcg->sthds[i].work);
+ }
+@@ -185,7 +189,11 @@
+ {
+ 	const int UPD_PERIOD = 1000; // update swap-in tput per UPD_PERIOD us
+ 	if (sc->swin_ts[0] == 0) {
+-		memset(sc, 0, sizeof(struct hmt_swap_ctrl));
++		/* the caller holds sc->lock: never zero the lock itself
++		 * (DEBUG_SPINLOCK reports "bad magic" on the later unlock) */
++		memset((char *)sc + offsetofend(struct hmt_swap_ctrl, lock), 0,
++		       sizeof(struct hmt_swap_ctrl) -
++			       offsetofend(struct hmt_swap_ctrl, lock));
+ 		sc->swin_ts[0] = get_cycles_light();
+ 		sc->nr_pg_charged[0] = atomic64_read(&memcg->total_pg_charge);
+ 		return;
+@@ -311,7 +319,9 @@
+ 		return;
+ 
+ 	memset(&memcg->hmt_sc, 0, sizeof(struct hmt_swap_ctrl));
+-	memcg->hmt_sc.lock = __SPIN_LOCK_UNLOCKED(memcg->hmt_sc.lock);
++	/* runtime init: a static initializer on a dynamic object makes lockdep
++	 * report "non-static key" and switch itself off */
++	spin_lock_init(&memcg->hmt_sc.lock);
+ 	for (i = 0; i < HMT_MAX_NR_STHDS; i++) {
+ 		INIT_WORK(&memcg->sthds[i].work, hermit_high_work_func);
+ 		memcg->sthds[i].id = i;

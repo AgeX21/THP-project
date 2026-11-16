@@ -6,11 +6,11 @@ set -Eeuo pipefail
 # Block-device swap (BACKEND=DRAM_BLK or BACKEND=RDMA_BLK):
 #   DRAM_BLK exposes /dev/hermitdram (default), RDMA_BLK exposes /dev/hermitrdma:
 #     DISK_NAME=hermitrdma ./script.sh install
-mem_server_ip="${MEM_SERVER_IP:-10.0.0.2}"
+mem_server_ip="${MEM_SERVER_IP:-192.168.100.5}"
 mem_server_port="${MEM_SERVER_PORT:-9400}"
 
 SWAP_PARTITION_SIZE_GB="${SWAP_PARTITION_SIZE_GB:-48}"
-DISK_NAME="${DISK_NAME:-hermitdram}"
+DISK_NAME="${DISK_NAME:-hermitrdma}"
 SWAP_DEVICE="/dev/${DISK_NAME}"
 MODULE_NAME="rswap-client"
 
@@ -49,11 +49,14 @@ OLD_SWAP_FILES=(
     "/swap.img"
 )
 
-echo "Hermit DRAM-backed swap setup"
-echo "Memory server: ${mem_server_ip}:${mem_server_port}"
-echo "DRAM buffer:   ${SWAP_PARTITION_SIZE_GB} GiB"
-echo "Swap device:   ${SWAP_DEVICE}"
-echo
+if [[ "$DISK_NAME" == "hermitrdma" ]]; then
+    echo "Hermit RDMA-backed swap setup (BACKEND=RDMA_BLK)"
+    echo "Memory server: ${mem_server_ip}:${mem_server_port}"
+    echo "Remote memory: ${SWAP_PARTITION_SIZE_GB} GiB"
+else
+    echo "Hermit DRAM-backed swap setup (BACKEND=DRAM_BLK, local debugging)"
+    echo "DRAM buffer:   ${SWAP_PARTITION_SIZE_GB} GiB (memory server unused)"
+fi
 
 ### Swap helpers ###
 
