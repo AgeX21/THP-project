@@ -12,6 +12,7 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 
 ./disable-smt.sh
 ./set-cpu-preference.sh
+./set-swapin.sh
 ./disable-cpu-irq.sh
 # ./setup-nullblk.sh
 ./manage-khugepaged.sh disable --thp-mode madvise

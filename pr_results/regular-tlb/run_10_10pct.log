@@ -1,0 +1,48 @@
+============================================================
+Run: 10 | THP: never | Percent: 10% | Limit: 515396075 bytes
+Date: Mon Nov 16 07:09:18 PM CET 2026
+============================================================
+  [Reclaim] 4. Setting memory.max = 515396075 bytes and memory.high = max...
+Resetting Hermit stats...
+Cgroup events BEFORE run:
+low 0
+high 0
+max 1997
+oom 0
+oom_kill 0
+Trial Time:          11.96631
+Trial Time:          11.96745
+Trial Time:          11.98918
+Trial Time:          11.96988
+Trial Time:          11.97400
+Trial Time:          12.01267
+Trial Time:          11.97781
+Trial Time:          11.96403
+Trial Time:          11.95900
+Trial Time:          11.96156
+Trial Time:          11.97590
+Trial Time:          11.97931
+Trial Time:          11.95035
+Trial Time:          11.96525
+Trial Time:          11.95830
+Trial Time:          11.97331
+Average Time:        11.97152
+WARNING: no 'Waiting for input' from PR (exited or 3600s timeout)
+TLB shootdown IPIs (/proc/interrupts): total=80505155 per-cpu=[ 9946440 9954464 10089617 10138218 10139750 10137020 10131338 9968308 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ]
+perf: tlb_flush=93287361 dtlb_load_walks=69730266894 dtlb_store_walks=705415739
+
+Cgroup memory.current AFTER run:
+708608
+Cgroup memory.events AFTER run:
+low 0
+high 0
+max 2060
+oom 0
+oom_kill 0
+Hermit stats AFTER run:
+72759461 0 0
+#(On-demand Swapin): 72759461
+#(Prefetch Swapin) : 0
+#(Hiton Swap Cache): 0
+Prefetch Precentage: 0.00
+Prefetch Accuracy  : 0.00
