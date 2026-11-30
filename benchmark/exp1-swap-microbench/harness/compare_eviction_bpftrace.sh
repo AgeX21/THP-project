@@ -2,13 +2,16 @@
 set -euo pipefail
 
 HERMIT_CGROUP="/sys/fs/cgroup/hermit"
-OUT_DIR="./results_evict_comparison"
-mkdir -p "$OUT_DIR"
+OUT_DIR="./results_evict_comparison_$(date +%Y%m%d_%H%M%S)"
 
 if [[ $EUID -ne 0 ]]; then
     echo "Error: Must be run as root." >&2
     exit 1
 fi
+
+mkdir -p "$OUT_DIR"
+chown "${SUDO_UID:-0}:${SUDO_GID:-0}" "$OUT_DIR"
+"$(dirname "$0")/../../../bash/print-state.sh" | tee "$OUT_DIR/flags.txt"
 
 run_evict_bpf() {
     local mode=$1

@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Dict, Any, List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
-from common import parse_perf_file, parse_bpftrace_file  # noqa: E402
+from common import parse_perf_file, parse_bpftrace_file, results_dir  # noqa: E402
 
 
 def resolve_file(input_dir: Path, cfg: str, file_type: str) -> Optional[Path]:
@@ -178,7 +178,9 @@ def analyze_benchmark_dir(input_dir: Path, output_dir: Path):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Analyze THP Swap Microbenchmark Results")
-    parser.add_argument("-i", "--input-dir", type=Path, default=Path("./results_hermit_overhead"))
-    parser.add_argument("-o", "--output-dir", type=Path, default=Path("./results"))
+    parser.add_argument("-i", "--input-dir", type=Path, default=None, help="default: newest results_hermit_overhead_<timestamp>/")
+    parser.add_argument("-o", "--output-dir", type=Path, default=None, help="default: the input directory")
     args = parser.parse_args()
+    args.input_dir = args.input_dir or results_dir("hermit_overhead")
+    args.output_dir = args.output_dir or args.input_dir
     analyze_benchmark_dir(args.input_dir, args.output_dir)

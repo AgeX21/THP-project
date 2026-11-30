@@ -87,7 +87,10 @@ def load_and_process_summary(file_path, column="tlb_ipis", per_trial=False):
 
     values = []
     for _, row in df.iterrows():
-        if "exit_code" in row and row["exit_code"] != 0:
+        # Older run-gapbs-tlb.sh flagged the complete last run as failed: only drop
+        # a failed row if it is missing trials.
+        complete = bool(trial_cols) and pd.to_numeric(row[trial_cols], errors="coerce").notna().all()
+        if "exit_code" in row and row["exit_code"] != 0 and not complete:
             values.append(np.nan)
             continue
         v = pd.to_numeric(row[column], errors="coerce")

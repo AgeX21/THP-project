@@ -12,7 +12,9 @@ import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 
-ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+import common  # noqa: E402
+RES = common.results_dir(); FIG = common.figures_dir(RES)
 a = sys.argv[1:]; ACCESS, RW, THREADS = (a + ["linear","read","1"][len(a):])[:3]; THREADS = int(THREADS)
 FUNCS = [("unmap_latency_ns","try_to_unmap"),("add_to_swap_latency_ns","add_to_swap"),
          ("writepage_latency_ns","swap_writepage"),("pmd_split_latency_ns","__split_huge_pmd"),
@@ -26,7 +28,7 @@ def ns(s):
 def bnd(r): lo, hi = r.strip("[)").split(","); return ns(lo), ns(hi)
 
 H = defaultdict(lambda: defaultdict(lambda: defaultdict(int)))
-for line in open(ROOT/"results/traces.jsonl"):
+for line in open(RES / "traces.jsonl"):
     if not line.strip(): continue
     e = json.loads(line)
     if (e["access"], e["rw"], e["threads"]) != (ACCESS, RW, THREADS): continue
@@ -63,4 +65,4 @@ ax.legend(handles=[Line2D([0],[0],color=c,lw=5,label=l) for _,_,l,c in CONF] +
            Line2D([0],[0],color="gray",lw=5,label="p50 → p99"),
            Line2D([0],[0],color="gray",lw=1,marker="|",label="→ max")], loc="upper center", bbox_to_anchor=(.5, -.09), ncol=7, framealpha=.95, fontsize=8.5, columnspacing=1.2, handlelength=1.6)
 ax.set_title(f"Per-call latency percentiles: {ACCESS}/{RW}, {THREADS} thread", fontweight="bold")
-fig.tight_layout(); out = ROOT/"figures"/f"fig3_latency_percentiles_{ACCESS}_{RW}.png"; fig.savefig(out, dpi=200); print(out)
+fig.tight_layout(); out = FIG/f"fig3_latency_percentiles_{ACCESS}_{RW}.png"; fig.savefig(out, dpi=200); print(out)

@@ -14,8 +14,10 @@ REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../../.." && pwd)"
 taskset -cp 8-55 $$ >/dev/null
 
 HERMIT_CGROUP="/sys/fs/cgroup/hermit"
-RESULTS_DIR="./results_hermit_overhead"
+RESULTS_DIR="./results_hermit_overhead_$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$RESULTS_DIR"
+chown "${SUDO_UID:-0}:${SUDO_GID:-0}" "$RESULTS_DIR"
+"${REPO_ROOT}/bash/print-state.sh" | tee "$RESULTS_DIR/flags.txt"
 
 # Define path to Hermit tools (override with HERMIT=/path/to/hermit)
 HERMIT_DIR="${HERMIT:-${REPO_ROOT}/hermit}"

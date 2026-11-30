@@ -7,12 +7,12 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
-from common import parse_bound  # noqa: E402
+from common import parse_bound, results_dir  # noqa: E402
 
 # Usage: parse_evict_comparison.py [results_dir]
 # Default is the directory compare_eviction_bpftrace.sh writes to; older runs
 # live in archive/benchmark-1/results_evict_comparison.
-OUT_DIR = Path(sys.argv[1] if len(sys.argv) > 1 else "./results_evict_comparison")
+OUT_DIR = Path(sys.argv[1]) if len(sys.argv) > 1 else results_dir("evict_comparison")
 
 def parse_bpf(file_path):
     if not file_path.exists(): return {}

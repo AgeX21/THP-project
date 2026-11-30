@@ -182,15 +182,9 @@ echo "$THP_MODE" > /sys/kernel/mm/transparent_hugepage/enabled
 ACTUAL_THP=$(cat /sys/kernel/mm/transparent_hugepage/enabled)
 echo "Configured THP mode: $ACTUAL_THP"
 
-# Record the Hermit mode flags so each result set says how it was produced
-{
-    echo "date: $(date)"
-    echo "kernel: $(uname -r)"
-    echo "thp_enabled: $ACTUAL_THP"
-    for f in thp_swapin speculative_lock; do
-        echo "$f: $(cat /sys/kernel/debug/hermit/$f 2>/dev/null || echo n/a)"
-    done
-} | tee "$RESULTS_DIR/flags.txt"
+# Record the machine state so each result set says how it was produced
+chown "${SUDO_UID:-0}:${SUDO_GID:-0}" "$(dirname "$RESULTS_DIR")" "$RESULTS_DIR"  # cleanable without sudo
+"$SCRIPT_DIR/print-state.sh" | tee "$RESULTS_DIR/flags.txt"
 
 # ------------------------------------------------------------
 # Named Pipe (FIFO) Setup for IPC
@@ -370,6 +364,10 @@ for PCT in "${PERCENTAGES[@]}"; do
             break
         fi
     done
+    # GAPBS exits after its last repeat instead of prompting again.
+    if [[ $RUN_NUMBER -eq $NUM_REPEATS && ${#TRIAL_TIMES[@]} -eq $NUM_TRIALS ]]; then
+        GOT_PROMPT=1
+    fi
     if [[ "$GOT_PROMPT" != "1" ]]; then
         echo "WARNING: no 'Waiting for input' from ${KERNEL_UC} (exited or ${RUN_TIMEOUT}s timeout)" | tee -a "$RUN_LOG"
         EXIT_CODE=1

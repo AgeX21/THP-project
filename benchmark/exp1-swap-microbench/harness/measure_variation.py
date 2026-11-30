@@ -2,7 +2,7 @@
 """
 measure_variation.py - Determines statistical variance (CV%) and optimal N
 Fixes the shell PID trap by parsing the exact benchmark PID from stdout.
-Outputs to a single consolidated CSV file: results/variance_calibration.csv
+Outputs to a single consolidated CSV file: results_variance_<timestamp>/variance_calibration.csv
 """
 
 import os
@@ -16,7 +16,8 @@ import argparse
 from pathlib import Path
 
 HERMIT_CGROUP = Path("/sys/fs/cgroup/hermit")
-RESULTS_DIR = Path("./results")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+import common  # noqa: E402
 
 def run_cmd(cmd: str, check=True):
     return subprocess.run(cmd, shell=True, check=check, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -162,7 +163,7 @@ def main():
         with open(thp_enabled, "w") as f:
             f.write("madvise\n")
 
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    RESULTS_DIR = common.new_results_dir("variance")
     csv_file = RESULTS_DIR / "variance_calibration.csv"
 
     # Build benchmark binary

@@ -1,5 +1,0 @@
-# started on Wed Nov 18 13:55:28 2026
-
-43992,,tlb:tlb_flush,261078813707,100.00,,
-15551712,,dtlb_load_misses.walk_completed,261078738832,100.00,,
-1537021,,dtlb_store_misses.walk_completed,261078730813,100.00,,

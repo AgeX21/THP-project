@@ -2,13 +2,14 @@
 # Apply the Hermit THP patches to a kernel tree, in order:
 #   1. hermit-thp-swapin.patch    base modification (THP swap-in)
 #   2. hermit-memcg-fixes.patch   fixes (memcg lock init/irq handling)
+#   3. hermit-lock-owner-fixes.patch  fixes (page double unlock, NULL mm->owner)
 # Idempotent: a patch that is already applied is skipped.
 # Usage: ./apply-patches.sh [kernel-source-dir]   (default: ../linux-5.14-rc5)
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$(cd "${1:-$HERE/../linux-5.14-rc5}" && pwd)"
-PATCHES=(hermit-thp-swapin.patch hermit-memcg-fixes.patch)
+PATCHES=(hermit-thp-swapin.patch hermit-memcg-fixes.patch hermit-lock-owner-fixes.patch)
 
 cd "$SRC"
 for p in "${PATCHES[@]}"; do

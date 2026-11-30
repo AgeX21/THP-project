@@ -19,3 +19,6 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 ./setup-cgroup.sh
 
 ./verify-environment-setup.sh --cpus 0-7
+
+#../hermit/remoteswap/client/script.sh install
+DISK_NAME=hermitdram ../hermit/remoteswap/client/script.sh install

@@ -10,7 +10,9 @@ import numpy as np
 import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+import common  # noqa: E402
+RES = common.results_dir(); FIG = common.figures_dir(RES)
 a = sys.argv[1:]; MODE, SHARING, ACCESS, RW, THREADS = (a + ["thp","private","linear","read","1"][len(a):])[:5]; THREADS = int(THREADS)
 FUNCS = [("unmap_latency_ns","try_to_unmap (rmap)"),("add_to_swap_latency_ns","add_to_swap"),
          ("writepage_latency_ns","swap_writepage"),("pmd_split_latency_ns","__split_huge_pmd"),
@@ -26,7 +28,7 @@ def bnd(r): lo, hi = r.strip("[)").split(","); return ns(lo), ns(hi)
 def fmt(v): return f"{v/1e3:g} µs" if v < 1e6 else f"{v/1e6:g} ms"
 
 H = defaultdict(lambda: defaultdict(int)); n = 0
-for line in open(ROOT/"results/traces.jsonl"):
+for line in open(RES / "traces.jsonl"):
     if not line.strip(): continue
     e = json.loads(line)
     if (e["mode"],e["sharing"],e["access"],e["rw"],e["threads"]) != (MODE,SHARING,ACCESS,RW,THREADS): continue
@@ -55,4 +57,4 @@ ax.set_xticks([1e2,1e3,1e4,1e5,1e6]); ax.set_xticklabels(["100 ns","1 µs","10 �
 ax.set_xlabel("Per-call latency (log scale; bars = share of calls in each power-of-two bucket, scaled per row)")
 ax.set_title(f"Per-call latency distribution: {MODE.upper()} {SHARING}, {ACCESS}/{RW}, {THREADS} thread (n={n} trials)", fontweight="bold")
 fig.tight_layout(); fig.subplots_adjust(right=.79)
-out = ROOT/"figures"/f"fig3_latency_distribution_{MODE}_{SHARING}_{ACCESS}_{RW}.png"; fig.savefig(out, dpi=200); print(out)
+out = FIG/f"fig3_latency_distribution_{MODE}_{SHARING}_{ACCESS}_{RW}.png"; fig.savefig(out, dpi=200); print(out)

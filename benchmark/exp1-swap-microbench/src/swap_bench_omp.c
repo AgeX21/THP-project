@@ -137,15 +137,17 @@ int main(int argc, char **argv) {
 
     // 3. Parallel population
     uint64_t t0 = get_time_ns();
-    #pragma omp parallel for schedule(static)
+    uint32_t pop_sink = 0;  // unsigned: well-defined wraparound, matches swap-in sink
+    #pragma omp parallel for reduction(+:pop_sink) schedule(static)
     for (size_t p = 0; p < total_pages; p++) {
-        buffer[p * PAGE_SIZE] = (char)(p & 0xFF);
+        *(size_t *)&buffer[p * PAGE_SIZE] = p;
+        pop_sink += (uint32_t)p;
     }
     uint64_t pop_time = get_time_ns() - t0;
 
-    printf("[PID %d] Populated %zu MB (Alloc: %zu MB, WSS: %zu MB, %s, Threads: %d, Pattern: %s) in %.2f ms.\n",
+    printf("[PID %d] Populated %zu MB (Alloc: %zu MB, WSS: %zu MB, %s, Threads: %d, Pattern: %s) in %.2f ms. (sink=%u)\n",
            getpid(), wss_mb, size_mb, wss_mb, use_thp ? "2MB THP" : "4KB",
-           num_threads, is_random ? "random" : "linear", pop_time / 1e6);
+           num_threads, is_random ? "random" : "linear", pop_time / 1e6, pop_sink);
     fflush(stdout);
 
     // 4. Handle shared memory mapping via fork()
@@ -168,22 +170,28 @@ int main(int argc, char **argv) {
     wait_for_signal("Swap-out verified. Ready for swap-in");
 
     // 5. Parallel Swap-In
-    int total_sink = 0;
+    uint32_t total_sink = 0;
     t0 = get_time_ns();
     if (is_read) {
         #pragma omp parallel for reduction(+:total_sink) schedule(static)
         for (size_t p = 0; p < total_pages; p++) {
-            total_sink += (int)((volatile char *)buffer)[page_indices[p] * PAGE_SIZE];
+            size_t pg = page_indices[p];
+            size_t val = *(volatile size_t *)&buffer[pg * PAGE_SIZE];
+            total_sink += (uint32_t)val;
+            if (val != pg) {
+                fprintf(stderr, "[PID %d] Data mismatch at page %zu: expected %zu, got %zu\n",
+                        getpid(), pg, pg, val);
+            }
         }
     } else {
         #pragma omp parallel for schedule(static)
         for (size_t p = 0; p < total_pages; p++) {
-            ((volatile char *)buffer)[page_indices[p] * PAGE_SIZE] = (char)(p & 0xFF);
+            *(volatile size_t *)&buffer[page_indices[p] * PAGE_SIZE] = page_indices[p];
         }
     }
     uint64_t swapin_time = get_time_ns() - t0;
 
-    printf("[PID %d] Swap-in completed in %.2f ms. (sink=%d)\n",
+    printf("[PID %d] Swap-in completed in %.2f ms. (sink=%u)\n",
            getpid(), swapin_time / 1e6, total_sink);
     fflush(stdout);
 

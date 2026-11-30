@@ -1,0 +1,5 @@
+date: Wed Nov 18 03:24:29 PM CET 2026
+kernel: 5.14.0-rc5-hermit
+thp_enabled: always madvise [never]
+thp_swapin: Y
+speculative_lock: N

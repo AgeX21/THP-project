@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fig 2 (in-kernel eviction breakdown), one PNG per (access, rw).
-Each PNG: 4 stacked bars = {4k,thp} x {private,shared}. Source: results/traces.jsonl
+Each PNG: 4 stacked bars = {4k,thp} x {private,shared}. Source: <results dir>/traces.jsonl
 (bpftrace runs). Per-trial value = est_mean_ns/1e6, i.e. estimated TOTAL time (ms)
 spent in that kernel function during the eviction (sum of count x bucket midpoint).
 Bars = mean over trials (10); black ticks = std dev."""
@@ -11,9 +11,11 @@ import numpy as np
 import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+import common  # noqa: E402
+RES = common.results_dir(); FIG = common.figures_dir(RES)
 THREADS = int(sys.argv[1]) if len(sys.argv) > 1 else 1
-OUT = ROOT / "figures"; OUT.mkdir(exist_ok=True)
+OUT = FIG
 CONF = [(m, s) for m in ("4k", "thp") for s in ("private", "shared")]
 LAB = {("4k","private"):"4K\nPrivate",("4k","shared"):"4K\nShared",
        ("thp","private"):"THP\nPrivate",("thp","shared"):"THP\nShared"}
@@ -23,7 +25,7 @@ SEG = [("unmap_latency_ns", ["unmap_latency_ns"], "Reverse mapping (try_to_unmap
        ("split", ["pmd_split_latency_ns", "split_list_latency_ns"], "THP splitting (pmd_split + split_list)", "#d7191c", "white")]
 
 data = defaultdict(lambda: defaultdict(list))
-for line in open(ROOT / "results/traces.jsonl"):
+for line in open(RES / "traces.jsonl"):
     if not line.strip(): continue
     e = json.loads(line)
     if e["threads"] != THREADS: continue
@@ -35,6 +37,7 @@ for line in open(ROOT / "results/traces.jsonl"):
 plt.rcParams.update({"font.size": 10, "axes.grid": True, "grid.alpha": .3, "grid.linestyle": "--", "axes.axisbelow": True})
 for access in ("linear", "random"):
     for rw in ("read", "write"):
+        if not any(data[(access, rw, *c)] for c in CONF): continue  # not measured
         fig, ax = plt.subplots(figsize=(8, 6)); x = np.arange(4); bottom = np.zeros(4)
         for name, _, label, color, tc in SEG:
             v = np.array([np.mean(data[(access, rw, *c)][name] or [0]) for c in CONF])

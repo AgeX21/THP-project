@@ -5,10 +5,14 @@ inspect-anomalies.py - Drills down into warnings reported by verify-data-sanity.
 
 import csv
 import json
+import sys
 from pathlib import Path
 from collections import defaultdict
 
-RESULTS_DIR = Path("./results")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+import common  # noqa: E402
+
+RESULTS_DIR = common.results_dir()
 MACRO_CSV = RESULTS_DIR / "macro_trials.csv"
 TRACES_JSONL = RESULTS_DIR / "traces.jsonl"
 

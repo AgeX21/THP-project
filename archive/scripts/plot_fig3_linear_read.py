@@ -23,7 +23,7 @@ def bounds(r):
     lo, hi = r.strip("[)").split(","); return ns(lo), ns(hi)
 
 H = defaultdict(lambda: defaultdict(lambda: defaultdict(int))); N = defaultdict(int)
-for line in open(ROOT/"results/traces.jsonl"):
+for line in open(ROOT/"results_swapin/traces.jsonl"):
     if not line.strip(): continue
     e = json.loads(line)
     if (e["access"], e["rw"], e["threads"]) != (ACCESS, RW, THREADS): continue

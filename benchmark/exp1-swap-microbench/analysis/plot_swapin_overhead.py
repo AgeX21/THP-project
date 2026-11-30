@@ -16,8 +16,8 @@ Input:
     results_write/macro_trials.csv
 
 Output:
-    results/fig1_swapin_write_overhead.{png,pdf}
-    results/fig2_eviction_latency.{png,pdf}
+    figures/swapin_overhead/fig1_swapin_write_overhead.{png,pdf}
+    figures/swapin_overhead/fig2_eviction_latency.{png,pdf}
 """
 
 import sys
@@ -38,7 +38,7 @@ from matplotlib.lines import Line2D
 
 READ_CSV = Path("./results_read/macro_trials.csv")
 WRITE_CSV = Path("./results_write/macro_trials.csv")
-OUTPUT_DIR = Path("./results")
+OUTPUT_DIR = Path("./figures/swapin_overhead")
 
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -435,7 +435,7 @@ def main():
     print("[+] Generating eviction figure...")
     plot_eviction_latency(read, write)
 
-    print("\n[✓] All figures generated in results/\n")
+    print(f"\n[✓] All figures generated in {OUTPUT_DIR}/\n")
 
 
 if __name__ == "__main__":
