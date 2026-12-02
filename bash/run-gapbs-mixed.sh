@@ -13,11 +13,14 @@
 #   LIMIT_PCTS="25 50"           cgroup limit as % of BASE_MAX_BYTES (25% = 1.2G, 50% = 2.4G)
 #   HUGE_LAYOUT=interleave|contig
 #   NUM_TRIALS=16  PERF=1  RUN_TIMEOUT=3600  BUILD_TIMEOUT=1800
+#
+# Output: <kernel>_results/mixed_<timestamp>/ (summary.csv, perf CSVs, logs, flags.txt).
 set -euo pipefail
 
 KERNEL="${1:-pr}"
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
+source "${SCRIPT_DIR}/own.sh"
 
 CGROUP="/sys/fs/cgroup/hermit"
 BIN="${REPO_ROOT}/gapbs/${KERNEL}"
@@ -54,11 +57,11 @@ mkdir -p "$RESULTS_DIR"
 
 echo madvise > /sys/kernel/mm/transparent_hugepage/enabled
 echo "THP: $(cat /sys/kernel/mm/transparent_hugepage/enabled)"
-chown "${SUDO_UID:-0}:${SUDO_GID:-0}" "$(dirname "$RESULTS_DIR")" "$RESULTS_DIR"  # cleanable without sudo
 {
     echo "huge_pcts: $HUGE_PCTS"; echo "limit_pcts: $LIMIT_PCTS"; echo "layout: $HUGE_LAYOUT"
     "$SCRIPT_DIR/print-state.sh"
 } | tee "$RESULTS_DIR/flags.txt"
+give_back "$(dirname "$RESULTS_DIR")"
 
 read_tlb_ipis() { awk '$1 == "TLB:" { for (i = 2; i <= NF && $i ~ /^[0-9]+$/; i++) print $i }' /proc/interrupts; }
 vmstat_snap()   { grep -E '^(thp_swpout|thp_swpout_fallback|thp_split_page|thp_fault_alloc|thp_fault_fallback|pswpin|pswpout) ' /proc/vmstat; }
@@ -95,6 +98,7 @@ stop_bin() {
     BIN_PID=""
 }
 cleanup() {
+    give_back "$(dirname "$RESULTS_DIR")" || true
     [[ -n "$PERF_PID" ]] && kill -9 "$PERF_PID" 2>/dev/null || true
     stop_bin
     rm -f "$FIFO_IN" "$FIFO_OUT"

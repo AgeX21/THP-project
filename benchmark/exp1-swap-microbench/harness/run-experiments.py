@@ -1,10 +1,25 @@
 #!/usr/bin/env python3
 """
-run-experiments.py - Automated Hermit THP Swap Benchmark Suite
-Features independent external Python timing (perf_counter) alongside C benchmark timing.
+run-experiments.py - main exp1 harness: cost of swapping 4 KB pages vs 2 MB THPs.
 
-Run from the experiment directory (benchmark/exp1-swap-microbench):
+What it does, per trial (src/swap_bench_omp in the hermit cgroup, CPUs 0-7):
+    1. populate a buffer (default 1 GB)
+    2. settle (--settle-ms), then evict everything with memory.high = 0   -> py_evict_ms
+    3. wait for swap-out writeback to drain
+    4. fault everything back in with the worker threads                   -> c_swapin_ms
+Every combination of mode (4k/thp), sharing (private/shared), access (linear/random)
+and run type (bare/bpftrace) is repeated -n times. Use the filters to run fewer.
+"bare" gives the timings, "bpftrace" the per-function latency histograms.
+
+Run from benchmark/exp1-swap-microbench:
     sudo python3 harness/run-experiments.py -n 16 -t 1 -r read
+    sudo python3 harness/run-experiments.py -t 4 -r read --mode thp --sharing private --run-type bare
+
+Output, in results/experiments_<timestamp>/ (or --results-dir, which appends):
+    macro_trials.csv   one row per trial (timings, perf counters, vmstat deltas)
+    traces.jsonl       bpftrace histograms (bpftrace trials only)
+    bench_output.log   raw benchmark and perf output, data-integrity check
+    flags.txt          command line and machine state
 """
 
 import os
@@ -104,7 +119,7 @@ def get_cgroup_anon_bytes() -> int:
                 return int(line.split()[1])
     return 0
 
-def wait_for_eviction(target_pid: int, timeout=45) -> Tuple[float, int, int, bool]:
+def wait_for_eviction(target_pid: int, timeout=10) -> Tuple[float, int, int, bool]:
     """Sets memory.high = 0 and measures eviction duration via Python timer."""
     anon_before = get_cgroup_anon_bytes()
     t0 = time.perf_counter()
@@ -119,7 +134,8 @@ def wait_for_eviction(target_pid: int, timeout=45) -> Tuple[float, int, int, boo
             raise RuntimeError(f"Benchmark PID {target_pid} died during eviction!")
 
         anon_bytes = get_cgroup_anon_bytes()
-        if anon_bytes <= 2*65536: # < 64 KB
+        if anon_bytes <= 8*65536: # < 64 KB
+            time.sleep(0.5)
             break
 
         time.sleep(0.05)
@@ -379,7 +395,7 @@ def main():
                         help="Pause between 'Memory primed' and eviction, for all run types (default: 1500)")
     parser.add_argument("--run-type", default="bare,bpftrace", help="Comma-separated subset of: bare,bpftrace (default: both)")
     parser.add_argument("--results-dir", type=Path, default=None,
-                        help="Directory to write (and append) to (default: new results_<timestamp>/)")
+                        help="Directory to write (and append) to (default: new results/experiments_<timestamp>/)")
     args = parser.parse_args()
 
     def pick(name, raw, allowed):

@@ -1,8 +1,15 @@
 #!/usr/bin/env python3
 """
-measure_variation.py - Determines statistical variance (CV%) and optimal N
-Fixes the shell PID trap by parsing the exact benchmark PID from stdout.
-Outputs to a single consolidated CSV file: results_variance_<timestamp>/variance_calibration.csv
+measure_variation.py - how many repetitions does a configuration need?
+
+Repeats the same evict + swap-in trial -n times for 4k and for thp (private, 1 thread,
+1 GB, older single-thread src/swap_bench), then prints mean, standard deviation, CV%
+and a 95% confidence interval per phase, and recommends a number of trials.
+
+Run from benchmark/exp1-swap-microbench:
+    sudo python3 harness/measure_variation.py -n 10
+
+Output: results/variance_<timestamp>/variance_calibration.csv
 """
 
 import os
@@ -69,7 +76,7 @@ def run_single_trial(mode: str, size_mb: int) -> dict:
     # Launch swap_bench inside hermit on Core 0 (without shell=True to preserve PID)
     cmd = (
         f"echo $$ > {HERMIT_CGROUP}/cgroup.procs && "
-        f"exec taskset -c 0 ./swap_bench --mode {mode} --sharing private --size-mb {size_mb}"
+        f"exec taskset -c 0 ./src/swap_bench --mode {mode} --sharing private --size-mb {size_mb}"
     )
     proc = subprocess.Popen(
         ["bash", "-c", cmd],
@@ -167,7 +174,7 @@ def main():
     csv_file = RESULTS_DIR / "variance_calibration.csv"
 
     # Build benchmark binary
-    run_cmd("make swap_bench")
+    run_cmd("make -C src swap_bench")
 
     print("=" * 80)
     print(f"       STATISTICAL CALIBRATION: {args.iterations} RUNS (4KB vs 2MB THP)")

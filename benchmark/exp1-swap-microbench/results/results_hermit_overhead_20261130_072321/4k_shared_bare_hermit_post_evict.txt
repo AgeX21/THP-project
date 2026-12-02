@@ -1,0 +1,6 @@
+5 0 0
+#(On-demand Swapin): 5
+#(Prefetch Swapin) : 0
+#(Hiton Swap Cache): 0
+Prefetch Precentage: 0.00
+Prefetch Accuracy  : 0.00

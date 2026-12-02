@@ -1,0 +1,1440 @@
+=== trial 1 iter 1 4k/private/linear rw=read run_type=bare threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 75071] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 1, Pattern: linear) in 439.74 ms. (sink=4294836224)
+[PID 75071] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 75071] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 75071] Swap-in completed in 1005.63 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '75071':
+
+     2,874,234,952      cycles                                                      
+     2,694,108,029      cycles:k                                                    
+     2,395,873,901      instructions              #    0.83  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       1.514146060 seconds time elapsed
+
+
+=== trial 2 iter 1 4k/private/linear rw=read run_type=bpftrace threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=4 ===
+--- stdout ---
+[PID 75109] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 1, Pattern: linear) in 438.78 ms. (sink=4294836224)
+[PID 75109] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 75109] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 75109] Swap-in completed in 1280.21 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '75109':
+
+     3,575,690,177      cycles                                                      
+     3,394,984,330      cycles:k                                                    
+     3,683,348,367      instructions              #    1.03  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       1.788811812 seconds time elapsed
+
+
+=== trial 3 iter 1 thp/private/linear rw=read run_type=bare threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 75247] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 1, Pattern: linear) in 126.23 ms. (sink=4294836224)
+[PID 75247] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 75247] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 75247] Swap-in completed in 234.77 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '75247':
+
+       612,772,344      cycles                                                      
+       605,671,910      cycles:k                                                    
+       263,348,684      instructions              #    0.43  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       0.641281877 seconds time elapsed
+
+
+=== trial 4 iter 1 thp/private/linear rw=read run_type=bpftrace threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.3 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 75269] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 1, Pattern: linear) in 125.73 ms. (sink=4294836224)
+[PID 75269] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 75269] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 75269] Swap-in completed in 240.17 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '75269':
+
+       626,813,105      cycles                                                      
+       619,670,362      cycles:k                                                    
+       267,066,589      instructions              #    0.43  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       0.654723712 seconds time elapsed
+
+
+=== trial 5 iter 2 4k/private/linear rw=read run_type=bare threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 75325] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 1, Pattern: linear) in 430.41 ms. (sink=4294836224)
+[PID 75325] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 75325] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 75325] Swap-in completed in 1010.98 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '75325':
+
+     2,869,287,769      cycles                                                      
+     2,688,817,517      cycles:k                                                    
+     2,395,009,544      instructions              #    0.83  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       1.510932985 seconds time elapsed
+
+
+=== trial 6 iter 2 4k/private/linear rw=read run_type=bpftrace threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=10.5 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 75347] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 1, Pattern: linear) in 436.66 ms. (sink=4294836224)
+[PID 75347] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 75347] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 75347] Swap-in completed in 1294.74 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '75347':
+
+     3,611,434,064      cycles                                                      
+     3,431,446,455      cycles:k                                                    
+     3,683,375,578      instructions              #    1.02  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       1.797846562 seconds time elapsed
+
+
+=== trial 7 iter 2 thp/private/linear rw=read run_type=bare threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 75377] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 1, Pattern: linear) in 125.63 ms. (sink=4294836224)
+[PID 75377] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 75377] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 75377] Swap-in completed in 238.78 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '75377':
+
+       623,570,527      cycles                                                      
+       616,378,297      cycles:k                                                    
+       263,096,367      instructions              #    0.42  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       0.647290638 seconds time elapsed
+
+
+=== trial 8 iter 2 thp/private/linear rw=read run_type=bpftrace threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 75399] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 1, Pattern: linear) in 125.30 ms. (sink=4294836224)
+[PID 75399] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 75399] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 75399] Swap-in completed in 240.54 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '75399':
+
+       628,024,547      cycles                                                      
+       620,817,141      cycles:k                                                    
+       267,091,464      instructions              #    0.43  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       0.650905470 seconds time elapsed
+
+
+=== trial 9 iter 3 4k/private/linear rw=read run_type=bare threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 75445] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 1, Pattern: linear) in 437.85 ms. (sink=4294836224)
+[PID 75445] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 75445] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 75445] Swap-in completed in 1029.59 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '75445':
+
+     2,945,204,149      cycles                                                      
+     2,764,422,259      cycles:k                                                    
+     2,389,591,704      instructions              #    0.81  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       1.542000014 seconds time elapsed
+
+
+=== trial 10 iter 3 4k/private/linear rw=read run_type=bpftrace threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 75477] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 1, Pattern: linear) in 440.12 ms. (sink=4294836224)
+[PID 75477] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 75477] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 75477] Swap-in completed in 1319.24 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '75477':
+
+     3,701,976,418      cycles                                                      
+     3,520,604,978      cycles:k                                                    
+     3,675,081,038      instructions              #    0.99  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       1.832954857 seconds time elapsed
+
+
+=== trial 11 iter 3 thp/private/linear rw=read run_type=bare threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 75537] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 1, Pattern: linear) in 125.08 ms. (sink=4294836224)
+[PID 75537] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 75537] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 75537] Swap-in completed in 238.26 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '75537':
+
+       622,072,411      cycles                                                      
+       614,934,734      cycles:k                                                    
+       263,134,707      instructions              #    0.42  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       0.643705570 seconds time elapsed
+
+
+=== trial 12 iter 3 thp/private/linear rw=read run_type=bpftrace threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=143.8 nr_writeback=0 swapcached_kb=4 ===
+--- stdout ---
+[PID 75559] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 1, Pattern: linear) in 124.98 ms. (sink=4294836224)
+[PID 75559] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 75559] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 75559] Swap-in completed in 240.02 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '75559':
+
+       626,955,924      cycles                                                      
+       619,791,678      cycles:k                                                    
+       267,203,503      instructions              #    0.43  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       0.652931959 seconds time elapsed
+
+
+=== trial 13 iter 4 4k/private/linear rw=read run_type=bare threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 75694] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 1, Pattern: linear) in 441.64 ms. (sink=4294836224)
+[PID 75694] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 75694] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 75694] Swap-in completed in 1036.80 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '75694':
+
+     2,969,187,288      cycles                                                      
+     2,788,491,261      cycles:k                                                    
+     2,386,736,988      instructions              #    0.80  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       1.550685964 seconds time elapsed
+
+
+=== trial 14 iter 4 4k/private/linear rw=read run_type=bpftrace threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 75716] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 1, Pattern: linear) in 441.02 ms. (sink=4294836224)
+[PID 75716] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 75716] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 75716] Swap-in completed in 1321.89 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '75716':
+
+     3,709,231,099      cycles                                                      
+     3,528,098,769      cycles:k                                                    
+     3,674,560,654      instructions              #    0.99  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       1.838212027 seconds time elapsed
+
+
+=== trial 15 iter 4 thp/private/linear rw=read run_type=bare threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 75772] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 1, Pattern: linear) in 124.92 ms. (sink=4294836224)
+[PID 75772] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 75772] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 75772] Swap-in completed in 238.33 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '75772':
+
+       623,548,176      cycles                                                      
+       616,384,930      cycles:k                                                    
+       263,307,587      instructions              #    0.42  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       0.647929113 seconds time elapsed
+
+
+=== trial 16 iter 4 thp/private/linear rw=read run_type=bpftrace threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=533.8 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 75794] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 1, Pattern: linear) in 124.92 ms. (sink=4294836224)
+[PID 75794] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 75794] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 75794] Swap-in completed in 240.71 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '75794':
+
+       628,762,922      cycles                                                      
+       621,556,546      cycles:k                                                    
+       267,050,586      instructions              #    0.42  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       0.649841735 seconds time elapsed
+
+
+=== trial 17 iter 5 4k/private/linear rw=read run_type=bare threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 75823] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 1, Pattern: linear) in 452.30 ms. (sink=4294836224)
+[PID 75823] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 75823] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 75823] Swap-in completed in 1048.41 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '75823':
+
+     3,009,731,757      cycles                                                      
+     2,828,374,573      cycles:k                                                    
+     2,384,032,008      instructions              #    0.79  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       1.567234903 seconds time elapsed
+
+
+=== trial 18 iter 5 4k/private/linear rw=read run_type=bpftrace threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 75845] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 1, Pattern: linear) in 449.47 ms. (sink=4294836224)
+[PID 75845] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 75845] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 75845] Swap-in completed in 1327.38 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '75845':
+
+     3,732,288,367      cycles                                                      
+     3,551,079,049      cycles:k                                                    
+     3,672,895,361      instructions              #    0.98  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       1.844452546 seconds time elapsed
+
+
+=== trial 19 iter 5 thp/private/linear rw=read run_type=bare threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 75897] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 1, Pattern: linear) in 124.96 ms. (sink=4294836224)
+[PID 75897] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 75897] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 75897] Swap-in completed in 238.68 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '75897':
+
+       624,303,717      cycles                                                      
+       617,161,815      cycles:k                                                    
+       263,041,598      instructions              #    0.42  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       0.644285065 seconds time elapsed
+
+
+=== trial 20 iter 5 thp/private/linear rw=read run_type=bpftrace threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=441.4 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 75919] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 1, Pattern: linear) in 124.95 ms. (sink=4294836224)
+[PID 75919] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 75919] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 75919] Swap-in completed in 239.49 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '75919':
+
+       625,531,696      cycles                                                      
+       618,404,618      cycles:k                                                    
+       267,030,823      instructions              #    0.43  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       0.648523587 seconds time elapsed
+
+
+=== trial 21 iter 6 4k/private/linear rw=read run_type=bare threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 75948] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 1, Pattern: linear) in 452.63 ms. (sink=4294836224)
+[PID 75948] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 75948] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 75948] Swap-in completed in 1054.95 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '75948':
+
+     3,027,421,770      cycles                                                      
+     2,846,869,295      cycles:k                                                    
+     2,384,333,460      instructions              #    0.79  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       1.571474601 seconds time elapsed
+
+
+=== trial 22 iter 6 4k/private/linear rw=read run_type=bpftrace threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=4 ===
+--- stdout ---
+[PID 75980] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 1, Pattern: linear) in 449.82 ms. (sink=4294836224)
+[PID 75980] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 75980] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 75980] Swap-in completed in 1330.09 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '75980':
+
+     3,740,137,434      cycles                                                      
+     3,559,973,795      cycles:k                                                    
+     3,672,059,914      instructions              #    0.98  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       1.851734841 seconds time elapsed
+
+
+=== trial 23 iter 6 thp/private/linear rw=read run_type=bare threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 76104] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 1, Pattern: linear) in 125.15 ms. (sink=4294836224)
+[PID 76104] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 76104] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 76104] Swap-in completed in 239.08 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '76104':
+
+       624,194,683      cycles                                                      
+       617,083,046      cycles:k                                                    
+       263,068,256      instructions              #    0.42  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       0.646741844 seconds time elapsed
+
+
+=== trial 24 iter 6 thp/private/linear rw=read run_type=bpftrace threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=492.8 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 76129] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 1, Pattern: linear) in 124.97 ms. (sink=4294836224)
+[PID 76129] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 76129] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 76129] Swap-in completed in 239.67 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '76129':
+
+       626,006,105      cycles                                                      
+       618,865,983      cycles:k                                                    
+       267,238,266      instructions              #    0.43  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       0.648776909 seconds time elapsed
+
+
+=== trial 25 iter 7 4k/private/linear rw=read run_type=bare threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 76165] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 1, Pattern: linear) in 450.52 ms. (sink=4294836224)
+[PID 76165] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 76165] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 76165] Swap-in completed in 1050.61 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '76165':
+
+     3,015,296,891      cycles                                                      
+     2,833,460,015      cycles:k                                                    
+     2,383,900,579      instructions              #    0.79  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       1.566391983 seconds time elapsed
+
+
+=== trial 26 iter 7 4k/private/linear rw=read run_type=bpftrace threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=595.4 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 76187] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 1, Pattern: linear) in 449.69 ms. (sink=4294836224)
+[PID 76187] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 76187] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 76187] Swap-in completed in 1325.22 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '76187':
+
+     3,742,502,812      cycles                                                      
+     3,561,977,996      cycles:k                                                    
+     3,672,120,397      instructions              #    0.98  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       1.851280596 seconds time elapsed
+
+
+=== trial 27 iter 7 thp/private/linear rw=read run_type=bare threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 76217] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 1, Pattern: linear) in 125.17 ms. (sink=4294836224)
+[PID 76217] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 76217] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 76217] Swap-in completed in 237.88 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '76217':
+
+       621,621,497      cycles                                                      
+       614,510,214      cycles:k                                                    
+       263,445,943      instructions              #    0.42  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       0.644098276 seconds time elapsed
+
+
+=== trial 28 iter 7 thp/private/linear rw=read run_type=bpftrace threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=790.4 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 76239] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 1, Pattern: linear) in 124.89 ms. (sink=4294836224)
+[PID 76239] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 76239] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 76239] Swap-in completed in 240.04 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '76239':
+
+       627,430,425      cycles                                                      
+       620,273,903      cycles:k                                                    
+       267,013,518      instructions              #    0.43  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       0.648934720 seconds time elapsed
+
+
+=== trial 29 iter 8 4k/private/linear rw=read run_type=bare threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 76275] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 1, Pattern: linear) in 451.85 ms. (sink=4294836224)
+[PID 76275] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 76275] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 76275] Swap-in completed in 1049.48 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '76275':
+
+     3,012,737,829      cycles                                                      
+     2,831,622,526      cycles:k                                                    
+     2,383,488,416      instructions              #    0.79  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       1.565744601 seconds time elapsed
+
+
+=== trial 30 iter 8 4k/private/linear rw=read run_type=bpftrace threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 76298] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 1, Pattern: linear) in 449.04 ms. (sink=4294836224)
+[PID 76298] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 76298] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 76298] Swap-in completed in 1330.36 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '76298':
+
+     3,741,762,602      cycles                                                      
+     3,562,611,248      cycles:k                                                    
+     3,673,141,286      instructions              #    0.98  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       1.848855397 seconds time elapsed
+
+
+=== trial 31 iter 8 thp/private/linear rw=read run_type=bare threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=4 ===
+--- stdout ---
+[PID 76397] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 1, Pattern: linear) in 125.22 ms. (sink=4294836224)
+[PID 76397] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 76397] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 76397] Swap-in completed in 238.58 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '76397':
+
+       622,884,773      cycles                                                      
+       615,733,911      cycles:k                                                    
+       263,061,233      instructions              #    0.42  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       0.648017584 seconds time elapsed
+
+
+=== trial 32 iter 8 thp/private/linear rw=read run_type=bpftrace threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 76473] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 1, Pattern: linear) in 124.87 ms. (sink=4294836224)
+[PID 76473] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 76473] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 76473] Swap-in completed in 239.80 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '76473':
+
+       626,291,984      cycles                                                      
+       619,167,557      cycles:k                                                    
+       267,036,040      instructions              #    0.43  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       0.648095777 seconds time elapsed
+
+
+=== trial 33 iter 9 4k/private/linear rw=read run_type=bare threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 76502] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 1, Pattern: linear) in 452.91 ms. (sink=4294836224)
+[PID 76502] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 76502] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 76502] Swap-in completed in 1050.62 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '76502':
+
+     3,015,492,003      cycles                                                      
+     2,834,674,029      cycles:k                                                    
+     2,384,868,966      instructions              #    0.79  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       1.568180468 seconds time elapsed
+
+
+=== trial 34 iter 9 4k/private/linear rw=read run_type=bpftrace threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 76536] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 1, Pattern: linear) in 451.47 ms. (sink=4294836224)
+[PID 76536] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 76536] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 76536] Swap-in completed in 1332.57 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '76536':
+
+     3,746,813,391      cycles                                                      
+     3,565,665,286      cycles:k                                                    
+     3,672,540,289      instructions              #    0.98  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       1.849683787 seconds time elapsed
+
+
+=== trial 35 iter 9 thp/private/linear rw=read run_type=bare threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 76565] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 1, Pattern: linear) in 125.17 ms. (sink=4294836224)
+[PID 76565] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 76565] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 76565] Swap-in completed in 239.07 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '76565':
+
+       623,587,073      cycles                                                      
+       616,413,989      cycles:k                                                    
+       263,242,518      instructions              #    0.42  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       0.645950481 seconds time elapsed
+
+
+=== trial 36 iter 9 thp/private/linear rw=read run_type=bpftrace threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 76587] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 1, Pattern: linear) in 124.91 ms. (sink=4294836224)
+[PID 76587] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 76587] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 76587] Swap-in completed in 239.20 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '76587':
+
+       626,042,031      cycles                                                      
+       618,929,864      cycles:k                                                    
+       267,233,446      instructions              #    0.43  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       0.647367354 seconds time elapsed
+
+
+=== trial 37 iter 10 4k/private/linear rw=read run_type=bare threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 76632] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 1, Pattern: linear) in 451.40 ms. (sink=4294836224)
+[PID 76632] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 76632] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 76632] Swap-in completed in 1051.26 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '76632':
+
+     3,016,708,680      cycles                                                      
+     2,835,710,545      cycles:k                                                    
+     2,382,118,325      instructions              #    0.79  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       1.568585323 seconds time elapsed
+
+
+=== trial 38 iter 10 4k/private/linear rw=read run_type=bpftrace threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 76654] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 1, Pattern: linear) in 451.75 ms. (sink=4294836224)
+[PID 76654] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 76654] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 76654] Swap-in completed in 1326.97 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '76654':
+
+     3,732,601,983      cycles                                                      
+     3,551,135,187      cycles:k                                                    
+     3,670,385,624      instructions              #    0.98  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       1.846162090 seconds time elapsed
+
+
+=== trial 39 iter 10 thp/private/linear rw=read run_type=bare threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 76707] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 1, Pattern: linear) in 125.12 ms. (sink=4294836224)
+[PID 76707] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 76707] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 76707] Swap-in completed in 238.57 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '76707':
+
+       622,864,652      cycles                                                      
+       615,698,546      cycles:k                                                    
+       263,272,808      instructions              #    0.42  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       0.645982197 seconds time elapsed
+
+
+=== trial 40 iter 10 thp/private/linear rw=read run_type=bpftrace threads=1 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=420.8 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 76729] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 1, Pattern: linear) in 125.00 ms. (sink=4294836224)
+[PID 76729] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 76729] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 76729] Swap-in completed in 239.52 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '76729':
+
+       625,542,406      cycles                                                      
+       618,382,869      cycles:k                                                    
+       267,016,431      instructions              #    0.43  insn per cycle         
+                 7      raw_syscalls:sys_enter                                      
+
+       0.646649880 seconds time elapsed
+
+
+=== trial 1 iter 1 4k/private/linear rw=read run_type=bare threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.3 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 76878] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 8, Pattern: linear) in 74.15 ms. (sink=4294836224)
+[PID 76878] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 76878] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 76878] Swap-in completed in 169.50 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '76878':
+
+     3,903,156,230      cycles                                                      
+     3,570,199,490      cycles:k                                                    
+     2,419,258,402      instructions              #    0.62  insn per cycle         
+                15      raw_syscalls:sys_enter                                      
+
+       0.684049233 seconds time elapsed
+
+
+=== trial 2 iter 1 4k/private/linear rw=read run_type=bpftrace threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=3190.7 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 76932] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 8, Pattern: linear) in 73.71 ms. (sink=4294836224)
+[PID 76932] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 76932] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 76932] Swap-in completed in 220.23 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '76932':
+
+     4,944,648,639      cycles                                                      
+     4,622,236,549      cycles:k                                                    
+     3,709,891,760      instructions              #    0.75  insn per cycle         
+                15      raw_syscalls:sys_enter                                      
+
+       0.731442077 seconds time elapsed
+
+
+=== trial 3 iter 1 thp/private/linear rw=read run_type=bare threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 76994] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 8, Pattern: linear) in 24.29 ms. (sink=4294836224)
+[PID 76994] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 76994] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 76994] Swap-in completed in 65.18 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '76994':
+
+     1,083,472,888      cycles                                                      
+     1,006,623,685      cycles:k                                                    
+       346,267,247      instructions              #    0.32  insn per cycle         
+                 8      raw_syscalls:sys_enter                                      
+
+       0.470116097 seconds time elapsed
+
+
+=== trial 4 iter 1 thp/private/linear rw=read run_type=bpftrace threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 77024] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 8, Pattern: linear) in 23.98 ms. (sink=4294836224)
+[PID 77024] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 77024] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 77024] Swap-in completed in 65.52 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '77024':
+
+     1,068,641,634      cycles                                                      
+       979,720,998      cycles:k                                                    
+       345,036,997      instructions              #    0.32  insn per cycle         
+                 8      raw_syscalls:sys_enter                                      
+
+       0.470006890 seconds time elapsed
+
+
+=== trial 5 iter 2 4k/private/linear rw=read run_type=bare threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=2821.3 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 77060] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 8, Pattern: linear) in 70.39 ms. (sink=4294836224)
+[PID 77060] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 77060] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 77060] Swap-in completed in 170.64 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '77060':
+
+     3,911,063,267      cycles                                                      
+     3,578,069,982      cycles:k                                                    
+     2,420,067,982      instructions              #    0.62  insn per cycle         
+                16      raw_syscalls:sys_enter                                      
+
+       0.680756811 seconds time elapsed
+
+
+=== trial 6 iter 2 4k/private/linear rw=read run_type=bpftrace threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 77090] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 8, Pattern: linear) in 72.13 ms. (sink=4294836224)
+[PID 77090] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 77090] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 77090] Swap-in completed in 218.51 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '77090':
+
+     4,907,628,905      cycles                                                      
+     4,574,774,157      cycles:k                                                    
+     3,709,741,229      instructions              #    0.76  insn per cycle         
+                15      raw_syscalls:sys_enter                                      
+
+       0.728633572 seconds time elapsed
+
+
+=== trial 7 iter 2 thp/private/linear rw=read run_type=bare threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 77126] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 8, Pattern: linear) in 24.29 ms. (sink=4294836224)
+[PID 77126] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 77126] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 77126] Swap-in completed in 65.68 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '77126':
+
+     1,075,793,846      cycles                                                      
+       998,801,056      cycles:k                                                    
+       343,781,964      instructions              #    0.32  insn per cycle         
+                 8      raw_syscalls:sys_enter                                      
+
+       0.469205365 seconds time elapsed
+
+
+=== trial 8 iter 2 thp/private/linear rw=read run_type=bpftrace threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 77155] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 8, Pattern: linear) in 24.09 ms. (sink=4294836224)
+[PID 77155] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 77155] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 77155] Swap-in completed in 65.11 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '77155':
+
+     1,074,623,513      cycles                                                      
+     1,001,456,628      cycles:k                                                    
+       348,206,913      instructions              #    0.32  insn per cycle         
+                 8      raw_syscalls:sys_enter                                      
+
+       0.469227572 seconds time elapsed
+
+
+=== trial 9 iter 3 4k/private/linear rw=read run_type=bare threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 77198] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 8, Pattern: linear) in 72.33 ms. (sink=4294836224)
+[PID 77198] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 77198] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 77198] Swap-in completed in 171.53 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '77198':
+
+     3,933,008,280      cycles                                                      
+     3,609,543,644      cycles:k                                                    
+     2,417,820,973      instructions              #    0.61  insn per cycle         
+                15      raw_syscalls:sys_enter                                      
+
+       0.679493703 seconds time elapsed
+
+
+=== trial 10 iter 3 4k/private/linear rw=read run_type=bpftrace threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=1333.7 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 77227] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 8, Pattern: linear) in 73.52 ms. (sink=4294836224)
+[PID 77227] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 77227] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 77227] Swap-in completed in 217.24 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '77227':
+
+     4,880,983,891      cycles                                                      
+     4,559,106,831      cycles:k                                                    
+     3,709,109,221      instructions              #    0.76  insn per cycle         
+                15      raw_syscalls:sys_enter                                      
+
+       0.728307368 seconds time elapsed
+
+
+=== trial 11 iter 3 thp/private/linear rw=read run_type=bare threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=195.1 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 77366] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 8, Pattern: linear) in 24.20 ms. (sink=4294836224)
+[PID 77366] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 77366] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 77366] Swap-in completed in 64.83 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '77366':
+
+     1,064,320,833      cycles                                                      
+       994,839,157      cycles:k                                                    
+       343,297,836      instructions              #    0.32  insn per cycle         
+                 8      raw_syscalls:sys_enter                                      
+
+       0.467821914 seconds time elapsed
+
+
+=== trial 12 iter 3 thp/private/linear rw=read run_type=bpftrace threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=677.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 77396] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 8, Pattern: linear) in 24.10 ms. (sink=4294836224)
+[PID 77396] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 77396] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 77396] Swap-in completed in 64.90 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '77396':
+
+     1,078,163,644      cycles                                                      
+     1,013,440,779      cycles:k                                                    
+       348,797,863      instructions              #    0.32  insn per cycle         
+                 8      raw_syscalls:sys_enter                                      
+
+       0.470972704 seconds time elapsed
+
+
+=== trial 13 iter 4 4k/private/linear rw=read run_type=bare threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 77451] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 8, Pattern: linear) in 74.14 ms. (sink=4294836224)
+[PID 77451] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 77451] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 77451] Swap-in completed in 171.09 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '77451':
+
+     3,926,077,058      cycles                                                      
+     3,613,256,326      cycles:k                                                    
+     2,416,267,536      instructions              #    0.62  insn per cycle         
+                15      raw_syscalls:sys_enter                                      
+
+       0.682273127 seconds time elapsed
+
+
+=== trial 14 iter 4 4k/private/linear rw=read run_type=bpftrace threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 77487] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 8, Pattern: linear) in 72.77 ms. (sink=4294836224)
+[PID 77487] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 77487] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 77487] Swap-in completed in 215.01 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '77487':
+
+     4,835,163,726      cycles                                                      
+     4,505,704,773      cycles:k                                                    
+     3,710,272,286      instructions              #    0.77  insn per cycle         
+                15      raw_syscalls:sys_enter                                      
+
+       0.723969786 seconds time elapsed
+
+
+=== trial 15 iter 4 thp/private/linear rw=read run_type=bare threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 77523] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 8, Pattern: linear) in 24.15 ms. (sink=4294836224)
+[PID 77523] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 77523] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 77523] Swap-in completed in 64.85 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '77523':
+
+     1,059,132,669      cycles                                                      
+       983,469,939      cycles:k                                                    
+       341,861,685      instructions              #    0.32  insn per cycle         
+                 8      raw_syscalls:sys_enter                                      
+
+       0.468144065 seconds time elapsed
+
+
+=== trial 16 iter 4 thp/private/linear rw=read run_type=bpftrace threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 77552] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 8, Pattern: linear) in 24.00 ms. (sink=4294836224)
+[PID 77552] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 77552] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 77552] Swap-in completed in 64.48 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '77552':
+
+     1,071,935,441      cycles                                                      
+       998,025,229      cycles:k                                                    
+       346,324,310      instructions              #    0.32  insn per cycle         
+                 8      raw_syscalls:sys_enter                                      
+
+       0.469855418 seconds time elapsed
+
+
+=== trial 17 iter 5 4k/private/linear rw=read run_type=bare threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 77605] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 8, Pattern: linear) in 71.68 ms. (sink=4294836224)
+[PID 77605] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 77605] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 77605] Swap-in completed in 170.49 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '77605':
+
+     3,909,954,848      cycles                                                      
+     3,584,464,571      cycles:k                                                    
+     2,418,932,083      instructions              #    0.62  insn per cycle         
+                15      raw_syscalls:sys_enter                                      
+
+       0.679681512 seconds time elapsed
+
+
+=== trial 18 iter 5 4k/private/linear rw=read run_type=bpftrace threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=2380.5 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 77634] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 8, Pattern: linear) in 73.72 ms. (sink=4294836224)
+[PID 77634] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 77634] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 77634] Swap-in completed in 218.12 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '77634':
+
+     4,901,535,530      cycles                                                      
+     4,591,333,684      cycles:k                                                    
+     3,706,925,940      instructions              #    0.76  insn per cycle         
+                15      raw_syscalls:sys_enter                                      
+
+       0.728480586 seconds time elapsed
+
+
+=== trial 19 iter 5 thp/private/linear rw=read run_type=bare threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 77691] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 8, Pattern: linear) in 24.20 ms. (sink=4294836224)
+[PID 77691] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 77691] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 77691] Swap-in completed in 65.21 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '77691':
+
+     1,076,162,884      cycles                                                      
+       996,561,145      cycles:k                                                    
+       343,626,085      instructions              #    0.32  insn per cycle         
+                 8      raw_syscalls:sys_enter                                      
+
+       0.467873326 seconds time elapsed
+
+
+=== trial 20 iter 5 thp/private/linear rw=read run_type=bpftrace threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 77720] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 8, Pattern: linear) in 25.18 ms. (sink=4294836224)
+[PID 77720] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 77720] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 77720] Swap-in completed in 65.01 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '77720':
+
+     1,079,139,370      cycles                                                      
+     1,004,875,401      cycles:k                                                    
+       346,874,762      instructions              #    0.32  insn per cycle         
+                 8      raw_syscalls:sys_enter                                      
+
+       0.469296444 seconds time elapsed
+
+
+=== trial 21 iter 6 4k/private/linear rw=read run_type=bare threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 77756] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 8, Pattern: linear) in 75.69 ms. (sink=4294836224)
+[PID 77756] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 77756] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 77756] Swap-in completed in 173.40 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '77756':
+
+     3,984,854,996      cycles                                                      
+     3,650,208,527      cycles:k                                                    
+     2,414,725,309      instructions              #    0.61  insn per cycle         
+                16      raw_syscalls:sys_enter                                      
+
+       0.687080658 seconds time elapsed
+
+
+=== trial 22 iter 6 4k/private/linear rw=read run_type=bpftrace threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 77791] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 8, Pattern: linear) in 75.67 ms. (sink=4294836224)
+[PID 77791] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 77791] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 77791] Swap-in completed in 220.13 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '77791':
+
+     4,951,865,148      cycles                                                      
+     4,618,576,646      cycles:k                                                    
+     3,704,784,382      instructions              #    0.75  insn per cycle         
+                16      raw_syscalls:sys_enter                                      
+
+       0.737755327 seconds time elapsed
+
+
+=== trial 23 iter 6 thp/private/linear rw=read run_type=bare threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 77912] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 8, Pattern: linear) in 24.16 ms. (sink=4294836224)
+[PID 77912] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 77912] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 77912] Swap-in completed in 64.73 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '77912':
+
+     1,063,108,436      cycles                                                      
+     1,007,852,223      cycles:k                                                    
+       344,040,733      instructions              #    0.32  insn per cycle         
+                 8      raw_syscalls:sys_enter                                      
+
+       0.468368116 seconds time elapsed
+
+
+=== trial 24 iter 6 thp/private/linear rw=read run_type=bpftrace threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 77941] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 8, Pattern: linear) in 24.19 ms. (sink=4294836224)
+[PID 77941] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 77941] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 77941] Swap-in completed in 64.59 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '77941':
+
+     1,070,828,854      cycles                                                      
+     1,001,348,981      cycles:k                                                    
+       345,389,206      instructions              #    0.32  insn per cycle         
+                 8      raw_syscalls:sys_enter                                      
+
+       0.470745715 seconds time elapsed
+
+
+=== trial 25 iter 7 4k/private/linear rw=read run_type=bare threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 78002] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 8, Pattern: linear) in 72.61 ms. (sink=4294836224)
+[PID 78002] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 78002] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 78002] Swap-in completed in 172.51 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '78002':
+
+     3,963,664,054      cycles                                                      
+     3,645,630,680      cycles:k                                                    
+     2,412,453,557      instructions              #    0.61  insn per cycle         
+                15      raw_syscalls:sys_enter                                      
+
+       0.685069605 seconds time elapsed
+
+
+=== trial 26 iter 7 4k/private/linear rw=read run_type=bpftrace threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 78032] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 8, Pattern: linear) in 73.80 ms. (sink=4294836224)
+[PID 78032] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 78032] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 78032] Swap-in completed in 220.17 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '78032':
+
+     4,948,693,415      cycles                                                      
+     4,620,698,370      cycles:k                                                    
+     3,705,224,752      instructions              #    0.75  insn per cycle         
+                17      raw_syscalls:sys_enter                                      
+
+       0.733985344 seconds time elapsed
+
+
+=== trial 27 iter 7 thp/private/linear rw=read run_type=bare threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=400.3 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 78084] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 8, Pattern: linear) in 24.14 ms. (sink=4294836224)
+[PID 78084] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 78084] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 78084] Swap-in completed in 65.58 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '78084':
+
+     1,082,291,685      cycles                                                      
+     1,013,514,005      cycles:k                                                    
+       344,568,377      instructions              #    0.32  insn per cycle         
+                 8      raw_syscalls:sys_enter                                      
+
+       0.468359237 seconds time elapsed
+
+
+=== trial 28 iter 7 thp/private/linear rw=read run_type=bpftrace threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 78114] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 8, Pattern: linear) in 24.30 ms. (sink=4294836224)
+[PID 78114] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 78114] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 78114] Swap-in completed in 64.65 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '78114':
+
+     1,069,907,306      cycles                                                      
+       995,758,806      cycles:k                                                    
+       346,051,952      instructions              #    0.32  insn per cycle         
+                 8      raw_syscalls:sys_enter                                      
+
+       0.469686445 seconds time elapsed
+
+
+=== trial 29 iter 8 4k/private/linear rw=read run_type=bare threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 78150] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 8, Pattern: linear) in 75.39 ms. (sink=4294836224)
+[PID 78150] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 78150] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 78150] Swap-in completed in 173.66 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '78150':
+
+     3,991,687,847      cycles                                                      
+     3,672,909,055      cycles:k                                                    
+     2,413,134,266      instructions              #    0.60  insn per cycle         
+                15      raw_syscalls:sys_enter                                      
+
+       0.687221179 seconds time elapsed
+
+
+=== trial 30 iter 8 4k/private/linear rw=read run_type=bpftrace threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 78179] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 8, Pattern: linear) in 74.54 ms. (sink=4294836224)
+[PID 78179] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 78179] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 78179] Swap-in completed in 220.21 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '78179':
+
+     4,952,103,283      cycles                                                      
+     4,619,725,755      cycles:k                                                    
+     3,704,759,668      instructions              #    0.75  insn per cycle         
+                16      raw_syscalls:sys_enter                                      
+
+       0.734715379 seconds time elapsed
+
+
+=== trial 31 iter 8 thp/private/linear rw=read run_type=bare threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 78222] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 8, Pattern: linear) in 24.29 ms. (sink=4294836224)
+[PID 78222] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 78222] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 78222] Swap-in completed in 64.15 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '78222':
+
+     1,062,099,841      cycles                                                      
+       983,699,269      cycles:k                                                    
+       340,680,309      instructions              #    0.32  insn per cycle         
+                 8      raw_syscalls:sys_enter                                      
+
+       0.467555140 seconds time elapsed
+
+
+=== trial 32 iter 8 thp/private/linear rw=read run_type=bpftrace threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 78251] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 8, Pattern: linear) in 24.20 ms. (sink=4294836224)
+[PID 78251] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 78251] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 78251] Swap-in completed in 64.97 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '78251':
+
+     1,079,009,814      cycles                                                      
+     1,012,473,851      cycles:k                                                    
+       346,024,589      instructions              #    0.32  insn per cycle         
+                 8      raw_syscalls:sys_enter                                      
+
+       0.468595090 seconds time elapsed
+
+
+=== trial 33 iter 9 4k/private/linear rw=read run_type=bare threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 78349] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 8, Pattern: linear) in 73.35 ms. (sink=4294836224)
+[PID 78349] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 78349] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 78349] Swap-in completed in 173.26 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '78349':
+
+     3,978,872,722      cycles                                                      
+     3,646,709,049      cycles:k                                                    
+     2,413,674,462      instructions              #    0.61  insn per cycle         
+                16      raw_syscalls:sys_enter                                      
+
+       0.688966203 seconds time elapsed
+
+
+=== trial 34 iter 9 4k/private/linear rw=read run_type=bpftrace threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 78406] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 8, Pattern: linear) in 75.27 ms. (sink=4294836224)
+[PID 78406] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 78406] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 78406] Swap-in completed in 221.11 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '78406':
+
+     4,976,548,193      cycles                                                      
+     4,661,976,161      cycles:k                                                    
+     3,702,231,012      instructions              #    0.74  insn per cycle         
+                15      raw_syscalls:sys_enter                                      
+
+       0.738576076 seconds time elapsed
+
+
+=== trial 35 iter 9 thp/private/linear rw=read run_type=bare threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 78456] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 8, Pattern: linear) in 24.32 ms. (sink=4294836224)
+[PID 78456] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 78456] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 78456] Swap-in completed in 64.73 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '78456':
+
+     1,072,730,701      cycles                                                      
+     1,009,143,621      cycles:k                                                    
+       345,134,388      instructions              #    0.32  insn per cycle         
+                 8      raw_syscalls:sys_enter                                      
+
+       0.468891734 seconds time elapsed
+
+
+=== trial 36 iter 9 thp/private/linear rw=read run_type=bpftrace threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=226.0 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 78492] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 8, Pattern: linear) in 24.07 ms. (sink=4294836224)
+[PID 78492] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 78492] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 78492] Swap-in completed in 64.30 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '78492':
+
+     1,069,814,860      cycles                                                      
+     1,010,095,314      cycles:k                                                    
+       347,046,435      instructions              #    0.32  insn per cycle         
+                 8      raw_syscalls:sys_enter                                      
+
+       0.471335772 seconds time elapsed
+
+
+=== trial 37 iter 10 4k/private/linear rw=read run_type=bare threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 78545] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 8, Pattern: linear) in 75.27 ms. (sink=4294836224)
+[PID 78545] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 78545] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 78545] Swap-in completed in 173.36 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '78545':
+
+     3,980,339,306      cycles                                                      
+     3,649,238,231      cycles:k                                                    
+     2,413,865,351      instructions              #    0.61  insn per cycle         
+                16      raw_syscalls:sys_enter                                      
+
+       0.685661661 seconds time elapsed
+
+
+=== trial 38 iter 10 4k/private/linear rw=read run_type=bpftrace threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 78574] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 4KB, Threads: 8, Pattern: linear) in 75.73 ms. (sink=4294836224)
+[PID 78574] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 78574] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 78574] Swap-in completed in 223.48 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '78574':
+
+     5,022,790,435      cycles                                                      
+     4,703,471,803      cycles:k                                                    
+     3,703,697,495      instructions              #    0.74  insn per cycle         
+                15      raw_syscalls:sys_enter                                      
+
+       0.738243743 seconds time elapsed
+
+
+=== trial 39 iter 10 thp/private/linear rw=read run_type=bare threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 78611] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 8, Pattern: linear) in 24.13 ms. (sink=4294836224)
+[PID 78611] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 78611] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 78611] Swap-in completed in 65.12 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '78611':
+
+     1,067,938,787      cycles                                                      
+       999,161,207      cycles:k                                                    
+       344,737,922      instructions              #    0.32  insn per cycle         
+                 8      raw_syscalls:sys_enter                                      
+
+       0.467339737 seconds time elapsed
+
+
+=== trial 40 iter 10 thp/private/linear rw=read run_type=bpftrace threads=8 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True wb_wait_ms=0.2 nr_writeback=0 swapcached_kb=0 ===
+--- stdout ---
+[PID 78640] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 8, Pattern: linear) in 24.06 ms. (sink=4294836224)
+[PID 78640] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 78640] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 78640] Swap-in completed in 64.30 ms. (sink=4294836224)
+--- perf stat (stderr) ---
+
+ Performance counter stats for process id '78640':
+
+     1,060,611,491      cycles                                                      
+       988,314,015      cycles:k                                                    
+       344,497,180      instructions              #    0.32  insn per cycle         
+                 8      raw_syscalls:sys_enter                                      
+
+       0.467982941 seconds time elapsed
+
+

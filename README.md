@@ -27,10 +27,10 @@ All commands below are run **from this directory**.
 | --- | --- |
 | `src/` | `swap_bench.c`, `swap_bench_omp.c`, `fragment_swap.c`, `swap_ops.bt` (bpftrace probes), `Makefile` |
 | `harness/` | Things that run experiments (need root): `run-experiments.py`, `run-sweep.sh`, `run-overhead-trials.sh`, `compare_eviction_bpftrace.sh`, `generate_flamegraph.sh`, `measure_variation.py` |
-| `analysis/` | Things that read results: `analyze-overhead.py`, `verify-data-sanity.py`, `inspect-*.py`, `plot_fig2_by_config.py`, `plot_fig3_*.py`, `plot_swapin_overhead.py`, ... They read the newest `results_<timestamp>/`, or the one given with `RESULTS_DIR=<dir>`; figures go to `figures/<results dir>/` |
-| `lib/common.py` | Shared parsers (bpftrace, perf) and paths |
-| `results_<timestamp>/` | One directory per run or sweep (`results_<label>_<timestamp>/` for the other harnesses), with `flags.txt` |
-| other `results*/` | Older datasets, from before timestamped output |
+| `analysis/` | `exp1.ipynb` (main results: sanity checks, times, eviction breakdown, latencies, comparisons), `exp1-extra.ipynb` (side harnesses), and the older scripts. Everything reads the newest matching run in `results/` by default; choose another with `DATASET` in the notebook or `RESULTS_DIR=<dir>` for the scripts |
+| `lib/` | `common.py`: shared parsers (bpftrace, perf) and paths. `exp1.py`: loading, checks and figures used by the notebooks |
+| `results/<type>_<timestamp>/` | One directory per run, with `flags.txt`. Types: `experiments`, `sweep`, `hermit_overhead`, `evict_comparison`, `flamegraph_<4k\|thp>`, `variance` |
+| `../../archive/exp1/` | Older datasets, from before timestamped output |
 
 ## Prerequisites
 
@@ -69,8 +69,8 @@ sudo harness/run-overhead-trials.sh                          # perf vs bpftrace 
 
 python3 analysis/verify-data-sanity.py        # are the current results statistically sane?
 sudo python3 harness/measure_variation.py     # estimate how many runs per config are needed
-python3 analysis/analyze-overhead.py          # report next to the newest results_hermit_overhead_<timestamp>/
-python3 analysis/plot_fig2_by_config.py       # figures/<results dir>/; RESULTS_DIR=results_swapin picks a dataset
+python3 analysis/analyze-overhead.py          # report next to the newest results/hermit_overhead_<timestamp>/
+python3 analysis/plot_fig2_by_config.py       # figures/<results dir>/; RESULTS_DIR=../../archive/exp1/results_swapin picks an old dataset
 ```
 
 ## Building and booting the Hermit kernel

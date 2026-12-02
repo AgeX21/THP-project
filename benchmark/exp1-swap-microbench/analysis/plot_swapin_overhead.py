@@ -12,8 +12,8 @@ Figure 2: Eviction latency vs. thread count.
           whether eviction is independent of workload and threads.
 
 Input:
-    results_read/macro_trials.csv
-    results_write/macro_trials.csv
+    ../../archive/exp1/results_read/macro_trials.csv
+    ../../archive/exp1/results_write/macro_trials.csv
 
 Output:
     figures/swapin_overhead/fig1_swapin_write_overhead.{png,pdf}
@@ -36,8 +36,8 @@ from matplotlib.lines import Line2D
 # Configuration
 # ---------------------------------------------------------------------
 
-READ_CSV = Path("./results_read/macro_trials.csv")
-WRITE_CSV = Path("./results_write/macro_trials.csv")
+READ_CSV = Path("../../archive/exp1/results_read/macro_trials.csv")
+WRITE_CSV = Path("../../archive/exp1/results_write/macro_trials.csv")
 OUTPUT_DIR = Path("./figures/swapin_overhead")
 
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)

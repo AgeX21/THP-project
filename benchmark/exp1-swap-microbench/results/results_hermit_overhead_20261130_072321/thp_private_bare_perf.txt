@@ -1,0 +1,9 @@
+
+ Performance counter stats for process id '65827':
+
+       320,639,723      cycles                                                      
+       149,926,300      instructions              #    0.47  insn per cycle         
+           128,938      L1-icache-load-misses                                       
+
+       0.149017182 seconds time elapsed
+

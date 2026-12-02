@@ -9,12 +9,14 @@ Scripts in harness/ and analysis/ add this directory to sys.path:
 Paths can be overridden with environment variables:
     HERMIT         Hermit checkout           (default: <repo>/hermit)
     FLAMEGRAPH_DIR Brendan Gregg FlameGraph  (default: ~/FlameGraph)
-    RESULTS_DIR    results directory analysis scripts read (default: newest
-                   results_<timestamp>/ in the experiment directory)
+    RESULTS_DIR    results directory analysis scripts read (default: the newest run of
+                   the matching type in results/)
 """
 
+import atexit
 import os
 import re
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -29,35 +31,45 @@ SYSCALLER_PY = HERMIT_DIR / "linux-5.14-rc5/tools/hermit/syscaller.py"
 FLAMEGRAPH_DIR = Path(os.environ.get("FLAMEGRAPH_DIR", Path.home() / "FlameGraph"))
 
 EXP_DIR = Path(__file__).resolve().parents[1]
+RESULTS_ROOT = EXP_DIR / "results"          # every run goes to results/<type>_<timestamp>/
 PRINT_STATE = REPO_ROOT / "bash/print-state.sh"
 
 
-def new_results_dir(label: str = "", path=None) -> Path:
-    """Create results_[label_]<timestamp>/ (or `path`), owned by the sudo caller."""
+def give_back(*paths) -> None:
+    """When running as root, hand files back to the repo owner (no sudo needed later)."""
+    if os.geteuid() == 0:
+        subprocess.run(["chown", "-R", f"--reference={REPO_ROOT}", "--", *map(str, paths)], check=False)
+
+
+def new_results_dir(label: str = "experiments", path=None) -> Path:
+    """Create results/<label>_<timestamp>/ (or `path`). On exit (also Ctrl-C or a crash)
+    everything in the experiment directory and `path` is handed back to the repo owner."""
     if path is None:
-        name = "_".join(p for p in ("results", label, time.strftime("%Y%m%d_%H%M%S")) if p)
-        path = EXP_DIR / name
+        path = RESULTS_ROOT / f"{label}_{time.strftime('%Y%m%d_%H%M%S')}"
     path = Path(path)
     path.mkdir(parents=True, exist_ok=True)
-    if os.geteuid() == 0 and "SUDO_UID" in os.environ:
-        os.chown(path, int(os.environ["SUDO_UID"]), int(os.environ["SUDO_GID"]))
+    path = path.resolve()
+    atexit.register(give_back, EXP_DIR, path)
     return path
 
 
 def results_dir(label: str = "") -> Path:
-    """Results directory to analyse: $RESULTS_DIR, else the newest results_[label_]<timestamp>/."""
+    """Results directory to analyse: $RESULTS_DIR, else the newest results/<label>_<timestamp>/.
+    No label means a main run (experiments_ or sweep_). Older results_... names count too."""
     if os.environ.get("RESULTS_DIR"):
-        p = Path(os.environ["RESULTS_DIR"])
-        p = p if p.is_absolute() or p.is_dir() else EXP_DIR / p
-        if not p.is_dir():
-            sys.exit(f"Error: RESULTS_DIR={p} is not a directory")
-        return p.resolve()
-    pat = re.compile(rf"results_{label + '_' if label else ''}\d{{8}}_\d{{6}}")
-    found = sorted(d for d in EXP_DIR.iterdir() if d.is_dir() and pat.fullmatch(d.name))
+        given = Path(os.environ["RESULTS_DIR"])
+        for p in (given, RESULTS_ROOT / given, EXP_DIR / given):
+            if p.is_dir():
+                return p.resolve()
+        sys.exit(f"Error: RESULTS_DIR={given} is not a directory")
+    kind = {"": "(experiments|sweep|results)", "flamegraph": "(results_)?flamegraph(_4k|_thp)?"}.get(
+        label, f"(results_)?{label}")
+    pat = re.compile(rf"{kind}_\d{{8}}_\d{{6}}")
+    dirs = [d for d in RESULTS_ROOT.glob("*") if d.is_dir()]
+    found = sorted((d for d in dirs if pat.fullmatch(d.name)), key=lambda d: d.name[-15:])
     if not found:
-        others = ", ".join(sorted(d.name for d in EXP_DIR.glob("results*") if d.is_dir()))
-        sys.exit(f"Error: no results_{label + '_' if label else ''}<timestamp>/ found. "
-                 f"Choose one with RESULTS_DIR=<dir>: {others}")
+        sys.exit(f"Error: no {label or 'main'} run found in {RESULTS_ROOT}. Choose one with "
+                 f"RESULTS_DIR=<dir>: {', '.join(sorted(d.name for d in dirs))}")
     return found[-1]
 
 

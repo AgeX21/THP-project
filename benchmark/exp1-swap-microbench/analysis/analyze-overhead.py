@@ -178,7 +178,7 @@ def analyze_benchmark_dir(input_dir: Path, output_dir: Path):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Analyze THP Swap Microbenchmark Results")
-    parser.add_argument("-i", "--input-dir", type=Path, default=None, help="default: newest results_hermit_overhead_<timestamp>/")
+    parser.add_argument("-i", "--input-dir", type=Path, default=None, help="default: newest results/hermit_overhead_<timestamp>/")
     parser.add_argument("-o", "--output-dir", type=Path, default=None, help="default: the input directory")
     args = parser.parse_args()
     args.input_dir = args.input_dir or results_dir("hermit_overhead")

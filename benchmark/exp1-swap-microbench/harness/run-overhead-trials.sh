@@ -1,5 +1,14 @@
 #!/usr/bin/env bash
+# run-overhead-trials.sh - how much does attaching bpftrace change what we measure?
+#
+# Runs each of {4k,thp} x {private,shared} once bare (perf stat during swap-in) and
+# once under bpftrace, 1 thread, 1 GB, with the older single-thread src/swap_bench.
+# Prints vmstat deltas after allocation, eviction and swap-in.
+#
 # Run from benchmark/exp1-swap-microbench:  sudo harness/run-overhead-trials.sh
+#
+# Output: results/hermit_overhead_<timestamp>/ (perf, bpftrace and Hermit stats text
+# files, flags.txt). Read it with analysis/exp1-extra.ipynb.
 set -euo pipefail
 
 if [[ $EUID -ne 0 ]]; then
@@ -9,14 +18,15 @@ fi
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../../.." && pwd)"
+source "${REPO_ROOT}/bash/own.sh"
+trap 'give_back "${SCRIPT_DIR}/.."' EXIT
 
 # 1. Pin harness, bpftrace, perf, and background tasks to housekeeping cores (8-55)
 taskset -cp 8-55 $$ >/dev/null
 
 HERMIT_CGROUP="/sys/fs/cgroup/hermit"
-RESULTS_DIR="./results_hermit_overhead_$(date +%Y%m%d_%H%M%S)"
+RESULTS_DIR="./results/hermit_overhead_$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$RESULTS_DIR"
-chown "${SUDO_UID:-0}:${SUDO_GID:-0}" "$RESULTS_DIR"
 "${REPO_ROOT}/bash/print-state.sh" | tee "$RESULTS_DIR/flags.txt"
 
 # Define path to Hermit tools (override with HERMIT=/path/to/hermit)

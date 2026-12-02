@@ -1,7 +1,7 @@
 #!/bin/bash
-# Run a GAPBS kernel (bfs or pr) under the Hermit cgroup at decreasing memory limits.
+# Same as run-gapbs.sh, plus TLB shootdown counters for every memory limit.
 #
-#   sudo bash/run-gapbs.sh <bfs|pr> <always|never|madvise>
+#   sudo bash/run-gapbs-tlb.sh <bfs|pr> <always|never|madvise>
 #
 # Reclaim between runs (force swap-out before each limit):
 #   default: on for bfs, off for pr.  Override with RECLAIM=1 or RECLAIM=0.
@@ -10,6 +10,9 @@
 #   - /proc/interrupts "TLB:" row delta (shootdown IPIs received), always on.
 #   - perf stat (counting mode, system-wide): tlb:tlb_flush + dTLB page walks.
 #     Disable with PERF=0 (only /proc/interrupts is then collected).
+#
+# Output: <kernel>_results/<thp>_tlb_<timestamp>/ (summary.csv, perf CSVs, logs,
+# flags.txt). Plot with python/tlb-graph.py.
 set -euo pipefail
 
 usage() {
@@ -33,6 +36,7 @@ fi
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
+source "${SCRIPT_DIR}/own.sh"
 KERNEL_UC="${KERNEL^^}"
 
 if [[ "$KERNEL" == "bfs" ]]; then
@@ -183,8 +187,8 @@ ACTUAL_THP=$(cat /sys/kernel/mm/transparent_hugepage/enabled)
 echo "Configured THP mode: $ACTUAL_THP"
 
 # Record the machine state so each result set says how it was produced
-chown "${SUDO_UID:-0}:${SUDO_GID:-0}" "$(dirname "$RESULTS_DIR")" "$RESULTS_DIR"  # cleanable without sudo
 "$SCRIPT_DIR/print-state.sh" | tee "$RESULTS_DIR/flags.txt"
+give_back "$(dirname "$RESULTS_DIR")"
 
 # ------------------------------------------------------------
 # Named Pipe (FIFO) Setup for IPC
@@ -195,6 +199,7 @@ FIFO_OUT="$(mktemp -u "/tmp/${KERNEL}_out.XXXXXX")"
 mkfifo "$FIFO_IN" "$FIFO_OUT"
 
 cleanup() {
+    give_back "$(dirname "$RESULTS_DIR")" || true
     echo "Cleaning up processes and FIFOs..."
     if [[ -n "${PERF_PID:-}" ]]; then
         kill -9 "$PERF_PID" 2>/dev/null || true
