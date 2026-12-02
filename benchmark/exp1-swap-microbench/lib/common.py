@@ -9,10 +9,16 @@ Scripts in harness/ and analysis/ add this directory to sys.path:
 Paths can be overridden with environment variables:
     HERMIT         Hermit checkout           (default: <repo>/hermit)
     FLAMEGRAPH_DIR Brendan Gregg FlameGraph  (default: ~/FlameGraph)
+    RESULTS_DIR    results directory analysis scripts read (default: the newest run of
+                   the matching type in results/)
 """
 
+import atexit
 import os
 import re
+import subprocess
+import sys
+import time
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -23,6 +29,56 @@ HERMIT_CGROUP = Path("/sys/fs/cgroup/hermit")
 HERMIT_DIR = Path(os.environ.get("HERMIT", REPO_ROOT / "hermit"))
 SYSCALLER_PY = HERMIT_DIR / "linux-5.14-rc5/tools/hermit/syscaller.py"
 FLAMEGRAPH_DIR = Path(os.environ.get("FLAMEGRAPH_DIR", Path.home() / "FlameGraph"))
+
+EXP_DIR = Path(__file__).resolve().parents[1]
+RESULTS_ROOT = EXP_DIR / "results"          # every run goes to results/<type>_<timestamp>/
+PRINT_STATE = REPO_ROOT / "bash/print-state.sh"
+
+
+def give_back(*paths) -> None:
+    """When running as root, hand files back to the repo owner (no sudo needed later)."""
+    if os.geteuid() == 0:
+        subprocess.run(["chown", "-R", f"--reference={REPO_ROOT}", "--", *map(str, paths)], check=False)
+
+
+def new_results_dir(label: str = "experiments", path=None) -> Path:
+    """Create results/<label>_<timestamp>/ (or `path`). On exit (also Ctrl-C or a crash)
+    everything in the experiment directory and `path` is handed back to the repo owner."""
+    if path is None:
+        path = RESULTS_ROOT / f"{label}_{time.strftime('%Y%m%d_%H%M%S')}"
+    path = Path(path)
+    path.mkdir(parents=True, exist_ok=True)
+    path = path.resolve()
+    atexit.register(give_back, EXP_DIR, path)
+    return path
+
+
+def results_dir(label: str = "") -> Path:
+    """Results directory to analyse: $RESULTS_DIR, else the newest results/<label>_<timestamp>/.
+    No label means a main run (experiments_ or sweep_). Older results_... names count too."""
+    if os.environ.get("RESULTS_DIR"):
+        given = Path(os.environ["RESULTS_DIR"])
+        for p in (given, RESULTS_ROOT / given, EXP_DIR / given):
+            if p.is_dir():
+                return p.resolve()
+        sys.exit(f"Error: RESULTS_DIR={given} is not a directory")
+    kind = {"": "(experiments|sweep|results)", "flamegraph": "(results_)?flamegraph(_4k|_thp)?"}.get(
+        label, f"(results_)?{label}")
+    pat = re.compile(rf"{kind}_\d{{8}}_\d{{6}}")
+    dirs = [d for d in RESULTS_ROOT.glob("*") if d.is_dir()]
+    found = sorted((d for d in dirs if pat.fullmatch(d.name)), key=lambda d: d.name[-15:])
+    if not found:
+        sys.exit(f"Error: no {label or 'main'} run found in {RESULTS_ROOT}. Choose one with "
+                 f"RESULTS_DIR=<dir>: {', '.join(sorted(d.name for d in dirs))}")
+    return found[-1]
+
+
+def figures_dir(results: Path) -> Path:
+    """figures/<results dir name>/, so figures from different runs never mix."""
+    out = EXP_DIR / "figures" / results.name
+    out.mkdir(parents=True, exist_ok=True)
+    return out
+
 
 _UNITS = {
     "K": 1024.0, "k": 1024.0,
@@ -51,21 +107,27 @@ def format_ns_human(ns: float) -> str:
     return f"{ns:.1f} ns"
 
 
+_PERF_EVENTS = {
+    "cycles": "cycles",
+    "cycles:k": "cycles_kernel",
+    "instructions": "instructions",
+    "L1-icache-load-misses": "L1-icache-load-misses",
+    "raw_syscalls:sys_enter": "syscalls",
+}
+
+
 def parse_perf_text(text: str) -> Dict[str, Any]:
-    """Extract cycles / instructions / L1-icache-load-misses (and IPC) from `perf stat` output."""
-    metrics: Dict[str, Any] = {
-        "cycles": None,
-        "instructions": None,
-        "L1-icache-load-misses": None,
-        "ipc": None,
-    }
+    """Extract counters from `perf stat` output by exact event name (so `cycles`
+    never matches the `cycles:k` line). Also derives IPC."""
+    metrics: Dict[str, Any] = {v: None for v in _PERF_EVENTS.values()}
+    metrics["ipc"] = None
     for line in text.splitlines():
-        line = line.strip()
-        for name in ("cycles", "instructions", "L1-icache-load-misses"):
-            if name in line and metrics[name] is None:
-                m = re.search(r"([\d,]+)\s+" + re.escape(name), line)
-                if m:
-                    metrics[name] = int(m.group(1).replace(",", ""))
+        m = re.match(r"\s*([\d,]+)\s+(\S+)", line)
+        if not m:
+            continue
+        key = _PERF_EVENTS.get(m.group(2))
+        if key and metrics[key] is None:
+            metrics[key] = int(m.group(1).replace(",", ""))
 
     if metrics["cycles"] and metrics["instructions"] and metrics["cycles"] > 0:
         metrics["ipc"] = round(metrics["instructions"] / metrics["cycles"], 2)
@@ -74,7 +136,7 @@ def parse_perf_text(text: str) -> Dict[str, Any]:
 
 def parse_perf_file(file_path: Path) -> Dict[str, Any]:
     if not file_path.exists():
-        return {"cycles": None, "instructions": None, "L1-icache-load-misses": None, "ipc": None}
+        return parse_perf_text("")
     return parse_perf_text(file_path.read_text(errors="ignore"))
 
 

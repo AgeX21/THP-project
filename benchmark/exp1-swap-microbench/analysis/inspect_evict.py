@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 import common  # noqa: E402
 
 def analyze_evict(data_file):
-    cmd = f"sudo perf script -i {data_file} | {common.FLAMEGRAPH_DIR}/stackcollapse-perf.pl"
+    cmd = f"sudo perf script -f -i {data_file} | {common.FLAMEGRAPH_DIR}/stackcollapse-perf.pl"
     p = subprocess.run(cmd, shell=True, stdout=subprocess.PIPE, text=True)
     lines = p.stdout.splitlines()
 
@@ -42,4 +42,4 @@ def analyze_evict(data_file):
         print(f"  {cat:<45} | {pct:6.2f}% ({count} samples)")
 
 if __name__ == "__main__":
-    analyze_evict("perf_evict.data")
+    analyze_evict(common.results_dir("flamegraph") / "perf_evict.data")

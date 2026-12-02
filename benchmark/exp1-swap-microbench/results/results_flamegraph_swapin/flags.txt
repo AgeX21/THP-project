@@ -1,0 +1,15 @@
+date:                Mon Nov 30 07:06:39 AM CET 2026
+kernel:              5.14.0-rc5-hermit #8 SMP Wed Nov 18 16:52:09 CET 2026
+rswap_client:        loaded
+swap:                /dev/hermitdram(partition, used 256 kB) 
+backend:             DRAM_BLK
+thp_swapin:          Y
+speculative_lock:    N
+thp_enabled:         always [madvise] never
+thp_defrag:          madvise
+khugepaged_defrag:   0
+smt:                 off
+governor:            performance(x56) 
+cgroup:              /sys/fs/cgroup/hermit cpus=0-7 mems=0 max=max high=max
+vmstat:              pswpin=262160 pswpout=262165 thp_swpout=512 thp_swpout_fallback=0 thp_swpin=512 thp_swpin_fallback=0 
+tainted:             12288

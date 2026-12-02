@@ -1,0 +1,81 @@
+--- a/mm/page_io.c
++++ b/mm/page_io.c
+@@ -16,6 +16,7 @@
+ #include <linux/gfp.h>
+ #include <linux/pagemap.h>
+ #include <linux/swap.h>
++#include <linux/hermit.h>
+ #include <linux/bio.h>
+ #include <linux/swapops.h>
+ #include <linux/buffer_head.h>
+@@ -635,7 +636,13 @@ inline int hermit_poll_read(int cpu, str
+ 		goto done;
+ 	frontswap_poll_load(cpu);
+ 	// SetPageUptodate(page);
+-	if (unlock)
++	/*
++	 * Only unlock when the RDMA completion handler did not (lazy poll).
++	 * Otherwise the lock was already dropped there, and PageLocked() may
++	 * now be someone else's lock (reclaim, another faulter): unlocking it
++	 * would trigger BUG_ON(!PageLocked) in __remove_mapping().
++	 */
++	if (unlock && hmt_ctl_flag(HMT_LAZY_POLL))
+ 		unlock_page(page);
+ done:
+ 	adc_pf_breakdown_end(pf_breakdown, ADC_POLL_LOAD, pf_cycles_end());
+--- a/mm/swap_state.c
++++ b/mm/swap_state.c
+@@ -557,10 +557,12 @@ __read_swap_cache_speculative(swp_entry_
+ 
+ fail_unlock:
+ 	put_swap_page(page, entry);
+-	unlock_page(page);
++	/* the read is in flight: its completion / poll_read drops the lock */
+ 	if (cpu) {
+ 		adc_profile_counter_inc(ADC_OPTIM_FAILED);
+ 		hermit_poll_read(*cpu, page, true, pf_breakdown);
++	} else {
++		unlock_page(page);
+ 	}
+ 	put_page(page);
+ 	return NULL;
+--- a/mm/hermit_utils.c
++++ b/mm/hermit_utils.c
+@@ -248,6 +248,9 @@ static unsigned long hermit_reclaim_high
+ 	unsigned long total_reclaimed = 0;
+ 	struct mem_cgroup *memcg = mem_cgroup_from_task(cthd);
+ 
++	if (!memcg)
++		return 0;
++
+ 	do {
+ #ifdef ADC_PROFILE_PF_BREAKDOWN
+ 		uint64_t pf_breakdown[NUM_ADC_PF_BREAKDOWN_TYPE] = { 0 };
+@@ -295,9 +298,19 @@ static void hermit_high_work_func(struct
+ 	}
+ 
+ 	mmgrab(mm);
++	/*
++	 * mm->owner is NULL once the owner exits with no other task sharing
++	 * the mm, and the task may be freed after rcu_read_unlock(): pin it.
++	 */
+ 	rcu_read_lock();
+ 	cthd = rcu_dereference(mm->owner);
++	if (cthd)
++		get_task_struct(cthd);
+ 	rcu_read_unlock();
++	if (!cthd) {
++		mmdrop(mm);
++		return;
++	}
+ 	atomic_inc(&hmt_sc->active_sthd_cnt);
+ 	css_get(&memcg->css);
+ 	if (id < hmt_get_sthd_cnt(memcg, hmt_sc)) {
+@@ -309,6 +322,7 @@ static void hermit_high_work_func(struct
+ 	}
+ 	css_put(&memcg->css);
+ 	atomic_dec(&hmt_sc->active_sthd_cnt);
++	put_task_struct(cthd);
+ 	mmdrop(mm);
+ }
+ 

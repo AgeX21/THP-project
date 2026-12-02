@@ -1,9 +1,23 @@
 obj-m += rswap-client.o
 rswap-client-y := rswap_client.o
 
+# BACKEND selects the transport and the swap interface:
+#   (unset)    RDMA, frontswap backend + swapfile      (original; THPs are split)
+#   DRAM       local DRAM, frontswap backend + swapfile (original debug backend)
+#   RDMA_BLK   RDMA, block-device swap area            (whole-THP swap-out)
+#   DRAM_BLK   local DRAM, block-device swap area      (whole-THP swap-out, no RDMA)
 ifeq ($(BACKEND),DRAM)
 	rswap-client-y += rswap_dram.o
 	rswap-client-y += rswap_dram_ops.o
+else ifeq ($(BACKEND),DRAM_BLK)
+	rswap-client-y += rswap_blk.o
+	rswap-client-y += rswap_dram_blk.o
+	ccflags-y += -DRSWAP_BLK
+else ifeq ($(BACKEND),RDMA_BLK)
+	rswap-client-y += rswap_blk.o
+	rswap-client-y += rswap_rdma_ops.o
+	rswap-client-y += rswap_rdma.o
+	ccflags-y += -DRSWAP_BLK
 else
 	rswap-client-y += rswap_rdma_ops.o
 	rswap-client-y += rswap_rdma.o

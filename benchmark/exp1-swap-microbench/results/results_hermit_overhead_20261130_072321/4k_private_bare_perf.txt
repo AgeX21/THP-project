@@ -1,0 +1,9 @@
+
+ Performance counter stats for process id '65482':
+
+     2,587,779,118      cycles                                                      
+     2,227,317,529      instructions              #    0.86  insn per cycle         
+        45,582,591      L1-icache-load-misses                                       
+
+       1.001073574 seconds time elapsed
+

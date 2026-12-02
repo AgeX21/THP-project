@@ -1,0 +1,34 @@
+command: harness/run-experiments.py -n 10 -t 1 -r read --results-dir results_20261130_080409 --sharing private --access linear
+date:                Mon Nov 30 08:04:09 AM CET 2026
+kernel:              5.14.0-rc5-hermit #8 SMP Wed Nov 18 16:52:09 CET 2026
+rswap_client:        loaded
+swap:                /dev/hermitdram(partition, used 3840 kB) 
+backend:             DRAM_BLK
+thp_swapin:          Y
+speculative_lock:    N
+thp_enabled:         always [madvise] never
+thp_defrag:          madvise
+khugepaged_defrag:   0
+smt:                 off
+governor:            performance(x56) 
+cgroup:              /sys/fs/cgroup/hermit cpus=0-7 mems=0 max=max high=max
+vmstat:              pswpin=29140300 pswpout=29403136 thp_swpout=28672 thp_swpout_fallback=0 thp_swpin=27648 thp_swpin_fallback=0 
+tainted:             12288
+
+command: harness/run-experiments.py -n 10 -t 8 -r read --results-dir results_20261130_080409 --sharing private --access linear
+date:                Mon Nov 30 08:08:18 AM CET 2026
+kernel:              5.14.0-rc5-hermit #8 SMP Wed Nov 18 16:52:09 CET 2026
+rswap_client:        loaded
+swap:                /dev/hermitdram(partition, used 4608 kB) 
+backend:             DRAM_BLK
+thp_swapin:          Y
+speculative_lock:    N
+thp_enabled:         always [madvise] never
+thp_defrag:          madvise
+khugepaged_defrag:   0
+smt:                 off
+governor:            performance(x56) 
+cgroup:              /sys/fs/cgroup/hermit cpus=0-7 mems=0 max=max high=max
+vmstat:              pswpin=39647262 pswpout=39910344 thp_swpout=38912 thp_swpout_fallback=0 thp_swpin=37888 thp_swpin_fallback=0 
+tainted:             12288
+

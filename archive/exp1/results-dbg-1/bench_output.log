@@ -1,0 +1,280 @@
+=== trial 1 iter 1 thp/private/linear rw=read run_type=bare threads=2 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 39432] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 2, Pattern: linear) in 64.30 ms. (sink=4294836224)
+[PID 39432] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 39432] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 39432] Swap-in completed in 2118.19 ms. (sink=4294836224)
+
+=== trial 2 iter 1 thp/private/linear rw=read run_type=bpftrace threads=2 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 39452] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 2, Pattern: linear) in 64.52 ms. (sink=4294836224)
+[PID 39452] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 39452] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 39452] Swap-in completed in 119.70 ms. (sink=4294836224)
+
+=== trial 3 iter 2 thp/private/linear rw=read run_type=bare threads=2 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 39509] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 2, Pattern: linear) in 64.53 ms. (sink=4294836224)
+[PID 39509] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 39509] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 39509] Swap-in completed in 2110.18 ms. (sink=4294836224)
+
+=== trial 4 iter 2 thp/private/linear rw=read run_type=bpftrace threads=2 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 39532] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 2, Pattern: linear) in 65.03 ms. (sink=4294836224)
+[PID 39532] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 39532] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 39532] Swap-in completed in 128.24 ms. (sink=4294836224)
+
+=== trial 5 iter 3 thp/private/linear rw=read run_type=bare threads=2 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 39574] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 2, Pattern: linear) in 65.47 ms. (sink=4294836224)
+[PID 39574] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 39574] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 39574] Swap-in completed in 2105.24 ms. (sink=4294836224)
+
+=== trial 6 iter 3 thp/private/linear rw=read run_type=bpftrace threads=2 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 39602] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 2, Pattern: linear) in 65.46 ms. (sink=4294836224)
+[PID 39602] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 39602] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 39602] Swap-in completed in 130.42 ms. (sink=4294836224)
+
+=== trial 7 iter 4 thp/private/linear rw=read run_type=bare threads=2 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 39650] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 2, Pattern: linear) in 65.49 ms. (sink=4294836224)
+[PID 39650] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 39650] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 39650] Swap-in completed in 2119.81 ms. (sink=4294836224)
+
+=== trial 8 iter 4 thp/private/linear rw=read run_type=bpftrace threads=2 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 39670] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 2, Pattern: linear) in 65.49 ms. (sink=4294836224)
+[PID 39670] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 39670] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 39670] Swap-in completed in 128.09 ms. (sink=4294836224)
+
+=== trial 9 iter 5 thp/private/linear rw=read run_type=bare threads=2 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 39746] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 2, Pattern: linear) in 65.19 ms. (sink=4294836224)
+[PID 39746] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 39746] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 39746] Swap-in completed in 2108.73 ms. (sink=4294836224)
+
+=== trial 10 iter 5 thp/private/linear rw=read run_type=bpftrace threads=2 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 39769] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 2, Pattern: linear) in 65.28 ms. (sink=4294836224)
+[PID 39769] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 39769] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 39769] Swap-in completed in 127.13 ms. (sink=4294836224)
+
+=== trial 11 iter 6 thp/private/linear rw=read run_type=bare threads=2 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 39807] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 2, Pattern: linear) in 65.58 ms. (sink=4294836224)
+[PID 39807] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 39807] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 39807] Swap-in completed in 2087.36 ms. (sink=4294836224)
+
+=== trial 12 iter 6 thp/private/linear rw=read run_type=bpftrace threads=2 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 39833] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 2, Pattern: linear) in 68.85 ms. (sink=4294836224)
+[PID 39833] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 39833] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 39833] Swap-in completed in 131.78 ms. (sink=4294836224)
+
+=== trial 13 iter 7 thp/private/linear rw=read run_type=bare threads=2 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 39874] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 2, Pattern: linear) in 65.44 ms. (sink=4294836224)
+[PID 39874] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 39874] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 39874] Swap-in completed in 2122.32 ms. (sink=4294836224)
+
+=== trial 14 iter 7 thp/private/linear rw=read run_type=bpftrace threads=2 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 39892] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 2, Pattern: linear) in 65.37 ms. (sink=4294836224)
+[PID 39892] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 39892] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 39892] Swap-in completed in 129.81 ms. (sink=4294836224)
+
+=== trial 15 iter 8 thp/private/linear rw=read run_type=bare threads=2 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 39922] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 2, Pattern: linear) in 68.28 ms. (sink=4294836224)
+[PID 39922] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 39922] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 39922] Swap-in completed in 2133.08 ms. (sink=4294836224)
+
+=== trial 16 iter 8 thp/private/linear rw=read run_type=bpftrace threads=2 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 39945] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 2, Pattern: linear) in 66.33 ms. (sink=4294836224)
+[PID 39945] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 39945] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 39945] Swap-in completed in 131.82 ms. (sink=4294836224)
+
+=== trial 17 iter 9 thp/private/linear rw=read run_type=bare threads=2 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 39988] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 2, Pattern: linear) in 67.63 ms. (sink=4294836224)
+[PID 39988] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 39988] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 39988] Swap-in completed in 2117.41 ms. (sink=4294836224)
+
+=== trial 18 iter 9 thp/private/linear rw=read run_type=bpftrace threads=2 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 40011] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 2, Pattern: linear) in 66.38 ms. (sink=4294836224)
+[PID 40011] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 40011] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 40011] Swap-in completed in 130.09 ms. (sink=4294836224)
+
+=== trial 19 iter 10 thp/private/linear rw=read run_type=bare threads=2 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 40026] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 2, Pattern: linear) in 66.50 ms. (sink=4294836224)
+[PID 40026] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 40026] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 40026] Swap-in completed in 2117.77 ms. (sink=4294836224)
+
+=== trial 20 iter 10 thp/private/linear rw=read run_type=bpftrace threads=2 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 40050] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 2, Pattern: linear) in 66.64 ms. (sink=4294836224)
+[PID 40050] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 40050] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 40050] Swap-in completed in 132.87 ms. (sink=4294836224)
+
+=== trial 1 iter 1 thp/private/linear rw=read run_type=bare threads=4 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 40099] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 4, Pattern: linear) in 38.36 ms. (sink=4294836224)
+[PID 40099] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 40099] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 40099] Swap-in completed in 2048.93 ms. (sink=4294836224)
+
+=== trial 2 iter 1 thp/private/linear rw=read run_type=bpftrace threads=4 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 40109] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 4, Pattern: linear) in 38.78 ms. (sink=4294836224)
+[PID 40109] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 40109] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 40109] Swap-in completed in 79.51 ms. (sink=4294836224)
+
+=== trial 3 iter 2 thp/private/linear rw=read run_type=bare threads=4 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 40159] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 4, Pattern: linear) in 38.74 ms. (sink=4294836224)
+[PID 40159] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 40159] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 40159] Swap-in completed in 2059.55 ms. (sink=4294836224)
+
+=== trial 4 iter 2 thp/private/linear rw=read run_type=bpftrace threads=4 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 40179] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 4, Pattern: linear) in 37.93 ms. (sink=4294836224)
+[PID 40179] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 40179] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 40179] Swap-in completed in 79.27 ms. (sink=4294836224)
+
+=== trial 5 iter 3 thp/private/linear rw=read run_type=bare threads=4 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 40221] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 4, Pattern: linear) in 38.76 ms. (sink=4294836224)
+[PID 40221] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 40221] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 40221] Swap-in completed in 2061.20 ms. (sink=4294836224)
+
+=== trial 6 iter 3 thp/private/linear rw=read run_type=bpftrace threads=4 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 40249] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 4, Pattern: linear) in 38.68 ms. (sink=4294836224)
+[PID 40249] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 40249] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 40249] Swap-in completed in 78.51 ms. (sink=4294836224)
+
+=== trial 7 iter 4 thp/private/linear rw=read run_type=bare threads=4 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 40295] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 4, Pattern: linear) in 38.28 ms. (sink=4294836224)
+[PID 40295] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 40295] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 40295] Swap-in completed in 2036.84 ms. (sink=4294836224)
+
+=== trial 8 iter 4 thp/private/linear rw=read run_type=bpftrace threads=4 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 40353] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 4, Pattern: linear) in 39.03 ms. (sink=4294836224)
+[PID 40353] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 40353] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 40353] Swap-in completed in 79.01 ms. (sink=4294836224)
+
+=== trial 9 iter 5 thp/private/linear rw=read run_type=bare threads=4 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 40401] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 4, Pattern: linear) in 39.30 ms. (sink=4294836224)
+[PID 40401] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 40401] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 40401] Swap-in completed in 2064.99 ms. (sink=4294836224)
+
+=== trial 10 iter 5 thp/private/linear rw=read run_type=bpftrace threads=4 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 40412] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 4, Pattern: linear) in 38.57 ms. (sink=4294836224)
+[PID 40412] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 40412] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 40412] Swap-in completed in 79.45 ms. (sink=4294836224)
+
+=== trial 11 iter 6 thp/private/linear rw=read run_type=bare threads=4 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 40462] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 4, Pattern: linear) in 39.71 ms. (sink=4294836224)
+[PID 40462] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 40462] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 40462] Swap-in completed in 2069.29 ms. (sink=4294836224)
+
+=== trial 12 iter 6 thp/private/linear rw=read run_type=bpftrace threads=4 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 40482] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 4, Pattern: linear) in 37.90 ms. (sink=4294836224)
+[PID 40482] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 40482] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 40482] Swap-in completed in 79.84 ms. (sink=4294836224)
+
+=== trial 13 iter 7 thp/private/linear rw=read run_type=bare threads=4 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 40504] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 4, Pattern: linear) in 38.74 ms. (sink=4294836224)
+[PID 40504] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 40504] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 40504] Swap-in completed in 2056.14 ms. (sink=4294836224)
+
+=== trial 14 iter 7 thp/private/linear rw=read run_type=bpftrace threads=4 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 40529] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 4, Pattern: linear) in 38.84 ms. (sink=4294836224)
+[PID 40529] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 40529] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 40529] Swap-in completed in 78.57 ms. (sink=4294836224)
+
+=== trial 15 iter 8 thp/private/linear rw=read run_type=bare threads=4 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 40546] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 4, Pattern: linear) in 38.02 ms. (sink=4294836224)
+[PID 40546] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 40546] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 40546] Swap-in completed in 2059.66 ms. (sink=4294836224)
+
+=== trial 16 iter 8 thp/private/linear rw=read run_type=bpftrace threads=4 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 40576] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 4, Pattern: linear) in 39.61 ms. (sink=4294836224)
+[PID 40576] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 40576] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 40576] Swap-in completed in 80.29 ms. (sink=4294836224)
+
+=== trial 17 iter 9 thp/private/linear rw=read run_type=bare threads=4 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 40621] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 4, Pattern: linear) in 38.48 ms. (sink=4294836224)
+[PID 40621] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 40621] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 40621] Swap-in completed in 2064.23 ms. (sink=4294836224)
+
+=== trial 18 iter 9 thp/private/linear rw=read run_type=bpftrace threads=4 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 40631] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 4, Pattern: linear) in 40.79 ms. (sink=4294836224)
+[PID 40631] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 40631] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 40631] Swap-in completed in 79.32 ms. (sink=4294836224)
+
+=== trial 19 iter 10 thp/private/linear rw=read run_type=bare threads=4 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 40669] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 4, Pattern: linear) in 41.09 ms. (sink=4294836224)
+[PID 40669] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 40669] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 40669] Swap-in completed in 2069.26 ms. (sink=4294836224)
+
+=== trial 20 iter 10 thp/private/linear rw=read run_type=bpftrace threads=4 size_mb=1024 rc=0 pop_sink=4294836224 swapin_sink=4294836224 sink_ok=True ===
+--- stdout ---
+[PID 40690] Populated 1024 MB (Alloc: 1024 MB, WSS: 1024 MB, 2MB THP, Threads: 4, Pattern: linear) in 38.91 ms. (sink=4294836224)
+[PID 40690] Memory primed. Ready for swap-out (waiting for SIGUSR1)...
+[PID 40690] Swap-out verified. Ready for swap-in (waiting for SIGUSR1)...
+[PID 40690] Swap-in completed in 79.06 ms. (sink=4294836224)
+

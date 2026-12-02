@@ -15,7 +15,7 @@ def main():
     # Generate collapsed stacks if not present
     try:
         p = subprocess.run(
-            f"sudo perf script -i perf_swapin.data | {common.FLAMEGRAPH_DIR}/stackcollapse-perf.pl",
+            f"sudo perf script -f -i {common.results_dir('flamegraph')}/perf_swapin.data | {common.FLAMEGRAPH_DIR}/stackcollapse-perf.pl",
             shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=True
         )
         lines = p.stdout.splitlines()

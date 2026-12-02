@@ -8,13 +8,15 @@ and a swap micro-benchmark (experiment 1) comparing 4 KB pages and 2 MB THPs.
 
 | Path | What it is |
 | --- | --- |
-| `bash/` | Host setup (`setup-all.sh` and the scripts it calls), `verify-environment-setup.sh`, cgroup helpers, `run-gapbs.sh` (BFS/PR runner) |
-| `python/` | Plotting for the GAPBS runs: `throughput-graph.py`, `bfs-graph.py` |
+| `bash/` | Host setup (`setup-all.sh` and the scripts it calls), `verify-environment-setup.sh`, `print-state.sh` (machine state, printed and saved as `flags.txt` by every benchmark), cgroup helpers, `run-gapbs.sh` (throughput), `run-gapbs-tlb.sh` (TLB shootdowns), `run-gapbs-mixed.sh` (huge/regular page mix) |
+| `python/` | Plotting for the GAPBS runs: `throughput-graph.py`, `tlb-graph.py`, `bfs-graph.py` |
 | `benchmark/exp1-swap-microbench/` | Experiment 1, see below |
 | `gapbs/` | GAP Benchmark Suite sources (build with `make`) |
 | `hermit/` | Hermit kernel/remoteswap sources and helper scripts |
-| `results/` | Output of `analysis/analyze-overhead.py` (report + parsed data) |
-| `archive/` | Old, superseded runs and figures (kept for reference only) |
+| `hermit/patches/` | Our kernel changes as patches (the kernel tree itself is not tracked); `apply-patches.sh` applies all of them |
+| `hugemix/` | `LD_PRELOAD` shim giving a chosen share of a program's memory huge pages (`run-gapbs-mixed.sh`) |
+| `figures/` | GAPBS figures |
+| `archive/` | Old, superseded runs, figures and scripts (kept for reference only) |
 | `bfs_results/`, `pr_results/` | Created by `run-gapbs.sh` for new runs (not tracked until you commit them) |
 
 ### Experiment 1 (`benchmark/exp1-swap-microbench/`)
@@ -25,9 +27,10 @@ All commands below are run **from this directory**.
 | --- | --- |
 | `src/` | `swap_bench.c`, `swap_bench_omp.c`, `fragment_swap.c`, `swap_ops.bt` (bpftrace probes), `Makefile` |
 | `harness/` | Things that run experiments (need root): `run-experiments.py`, `run-sweep.sh`, `run-overhead-trials.sh`, `compare_eviction_bpftrace.sh`, `generate_flamegraph.sh`, `measure_variation.py` |
-| `analysis/` | Things that read results: `analyze-overhead.py`, `verify-data-sanity.py`, `inspect-*.py`, `plot_figures.py`, `plot_swapin_overhead.py`, `plot_histograms.py`, `trim_csv.py`, ... |
-| `lib/common.py` | Shared parsers (bpftrace, perf) and paths |
-| `results_read/`, `results_write/`, `results_hermit_overhead/`, `results/` | Current datasets |
+| `analysis/` | `exp1.ipynb` (main results: sanity checks, times, eviction breakdown, latencies, comparisons), `exp1-extra.ipynb` (side harnesses), and the older scripts. Everything reads the newest matching run in `results/` by default; choose another with `DATASET` in the notebook or `RESULTS_DIR=<dir>` for the scripts |
+| `lib/` | `common.py`: shared parsers (bpftrace, perf) and paths. `exp1.py`: loading, checks and figures used by the notebooks |
+| `results/<type>_<timestamp>/` | One directory per run, with `flags.txt`. Types: `experiments`, `sweep`, `hermit_overhead`, `evict_comparison`, `flamegraph_<4k\|thp>`, `variance` |
+| `../../archive/exp1/` | Older datasets, from before timestamped output |
 
 ## Prerequisites
 
@@ -47,7 +50,7 @@ sudo bash/setup-all.sh
 # 2. GAPBS runs: kernel = bfs|pr, THP mode = always|never|madvise
 sudo bash/run-gapbs.sh bfs always
 sudo bash/run-gapbs.sh pr never
-#    RECLAIM=1|0 forces the swap-out step between runs (default: on for bfs, off for pr)
+#    RECLAIM=1|0 forces the swap-out step between runs (default: on in run-gapbs.sh; run-gapbs-tlb.sh: on for bfs, off for pr)
 
 # 3. Plot them (no sudo needed)
 python3 python/throughput-graph.py --drop-cold-start 1 ./bfs_results/*/summary.csv
@@ -66,8 +69,8 @@ sudo harness/run-overhead-trials.sh                          # perf vs bpftrace 
 
 python3 analysis/verify-data-sanity.py        # are the current results statistically sane?
 sudo python3 harness/measure_variation.py     # estimate how many runs per config are needed
-python3 analysis/analyze-overhead.py          # writes ../../results/ style report into ./results
-python3 analysis/plot_figures.py              # figures into ./results_plots
+python3 analysis/analyze-overhead.py          # report next to the newest results/hermit_overhead_<timestamp>/
+python3 analysis/plot_fig2_by_config.py       # figures/<results dir>/; RESULTS_DIR=../../archive/exp1/results_swapin picks an old dataset
 ```
 
 ## Building and booting the Hermit kernel
@@ -85,5 +88,9 @@ sudo update-grub
 sudo grub-reboot "Advanced options for Ubuntu>Ubuntu, with Linux 5.14.0-rc5-hermit"
 ```
 
-After boot, load the remote swap client with `hermit/remoteswap/client/manage_rswap_client.sh`
-(run with sudo).
+After boot, load the remote swap client with `hermit/remoteswap/client/script.sh`.
+The swap backend is chosen when building the module, and `DISK_NAME` must match it:
+`make BACKEND=DRAM_BLK` with `DISK_NAME=hermitdram` (one server), or
+`make BACKEND=RDMA_BLK` with `DISK_NAME=hermitrdma` (needs the memory server).
+THP swap-in needs one of these two backends and `bash/set-swapin.sh` after every boot
+(`hermit/default-config.sh` turns `speculative_lock` back on, which disables it).

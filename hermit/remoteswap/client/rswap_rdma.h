@@ -105,6 +105,17 @@ struct fs_rdma_req {
 	struct ib_rdma_wr rdma_wr;
 
 	struct rswap_rdma_queue *rdma_queue;
+
+	/*
+	 * Only used by requests issued from the block-device path
+	 * (rswap_blk_rdma_xfer). The frontswap path leaves blk == false and
+	 * always transfers PAGE_SIZE bytes.
+	 */
+	bool blk;
+	unsigned int len; // bytes mapped and transferred
+	enum dma_data_direction dir;
+	int status; // enum ib_wc_status
+	atomic_t done; // set to 1 last, when the request has completed
 };
 
 struct two_sided_rdma_send {

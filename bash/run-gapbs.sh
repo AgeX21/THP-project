@@ -4,7 +4,10 @@
 #   sudo bash/run-gapbs.sh <bfs|pr> <always|never|madvise>
 #
 # Reclaim between runs (force swap-out before each limit):
-#   default: on for bfs, off for pr.  Override with RECLAIM=1 or RECLAIM=0.
+#   default: on.  Override with RECLAIM=1 or RECLAIM=0.
+#
+# Output: <kernel>_results/<thp>_<timestamp>/ (summary.csv with one row per memory
+# limit, logs, flags.txt). Plot with python/throughput-graph.py.
 set -euo pipefail
 
 usage() {
@@ -15,10 +18,10 @@ usage() {
 [[ $# -ge 2 ]] || usage
 
 KERNEL="$1"
-if [[ "$KERNEL" != "bfs" && "$KERNEL" != "pr" ]]; then
-    echo "ERROR: Invalid kernel '$KERNEL'. Choose from: bfs, pr."
-    exit 1
-fi
+# if [[ "$KERNEL" != "bfs" && "$KERNEL" != "pr" ]]; then
+#     echo "ERROR: Invalid kernel '$KERNEL'. Choose from: bfs, pr."
+#     exit 1
+# fi
 
 THP_MODE="$2"
 if [[ "$THP_MODE" != "always" && "$THP_MODE" != "never" && "$THP_MODE" != "madvise" ]]; then
@@ -28,13 +31,10 @@ fi
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
+source "${SCRIPT_DIR}/own.sh"
 KERNEL_UC="${KERNEL^^}"
 
-if [[ "$KERNEL" == "bfs" ]]; then
-    RECLAIM="${RECLAIM:-1}"
-else
-    RECLAIM="${RECLAIM:-0}"
-fi
+RECLAIM="${RECLAIM:-1}"
 
 CGROUP="/sys/fs/cgroup/hermit"
 BIN="${REPO_ROOT}/gapbs/${KERNEL}"
@@ -111,6 +111,10 @@ echo "$THP_MODE" > /sys/kernel/mm/transparent_hugepage/enabled
 ACTUAL_THP=$(cat /sys/kernel/mm/transparent_hugepage/enabled)
 echo "Configured THP mode: $ACTUAL_THP"
 
+# Record the machine state so each result set says how it was produced
+"$SCRIPT_DIR/print-state.sh" | tee "$RESULTS_DIR/flags.txt"
+give_back "$(dirname "$RESULTS_DIR")"
+
 # ------------------------------------------------------------
 # Named Pipe (FIFO) Setup for IPC
 # ------------------------------------------------------------
@@ -120,6 +124,7 @@ FIFO_OUT="$(mktemp -u "/tmp/${KERNEL}_out.XXXXXX")"
 mkfifo "$FIFO_IN" "$FIFO_OUT"
 
 cleanup() {
+    give_back "$(dirname "$RESULTS_DIR")" || true
     echo "Cleaning up processes and FIFOs..."
     if [[ -n "${BIN_PID:-}" ]] && kill -0 "$BIN_PID" 2>/dev/null; then
         kill -9 "$BIN_PID" 2>/dev/null || true

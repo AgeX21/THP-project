@@ -1,0 +1,5 @@
+# started on Wed Nov 18 15:14:39 2026
+
+42116,,tlb:tlb_flush,258395587588,100.00,,
+15714359,,dtlb_load_misses.walk_completed,258395488366,100.00,,
+1404011,,dtlb_store_misses.walk_completed,258395464169,100.00,,
