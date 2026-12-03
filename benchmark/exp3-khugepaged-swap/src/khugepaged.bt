@@ -1,0 +1,93 @@
+// khugepaged.bt - what khugepaged does, printed once per tick.
+// Template: run-exp3.py replaces __INTERVAL_MS__ and drops every block whose
+// "// needs:" probe does not exist on the running kernel (bpftrace -l).
+//
+// Every counter is cumulative since attach; the analysis diffs consecutive TICK lines.
+// Only khugepaged runs these tracepoints, so plain map updates do not race.
+// Status values = enum scan_result in mm/khugepaged.c (linux 5.14):
+//   1 SUCCEED  2 PMD_NULL (already PMD-mapped, or nothing mapped)  3 EXCEED_NONE_PTE
+//   4 EXCEED_SWAP_PTE  9 LACK_REFERENCED_PAGE  23 ALLOC_HUGE_PAGE_FAIL  24 CGROUP_CHARGE_FAIL
+
+BEGIN
+{
+	@scan_ok = 0; @scan_pmd_null = 0; @scan_ex_none = 0; @scan_ex_swap = 0;
+	@scan_lack_ref = 0; @scan_other = 0; @scan_ok_unmapped = 0;
+	@coll_ok = 0; @coll_alloc_fail = 0; @coll_charge_fail = 0; @coll_other = 0;
+	@si_calls = 0; @si_fail = 0; @si_pages = 0;
+	@rd_sync = 0; @rd_async = 0;
+}
+
+// needs: tracepoint:huge_memory:mm_khugepaged_scan_pmd
+tracepoint:huge_memory:mm_khugepaged_scan_pmd
+{
+	$s = args->status;
+	if ($s == 1) {
+		@scan_ok = @scan_ok + 1;
+		@scan_ok_unmapped = @scan_ok_unmapped + args->unmapped;
+	} else if ($s == 2) {
+		@scan_pmd_null = @scan_pmd_null + 1;
+	} else if ($s == 3) {
+		@scan_ex_none = @scan_ex_none + 1;
+	} else if ($s == 4) {
+		@scan_ex_swap = @scan_ex_swap + 1;
+	} else if ($s == 9) {
+		@scan_lack_ref = @scan_lack_ref + 1;
+	} else {
+		@scan_other = @scan_other + 1;
+	}
+}
+
+// needs: tracepoint:huge_memory:mm_collapse_huge_page
+tracepoint:huge_memory:mm_collapse_huge_page
+{
+	$s = args->status;
+	if ($s == 1) {
+		@coll_ok = @coll_ok + 1;
+	} else if ($s == 23) {
+		@coll_alloc_fail = @coll_alloc_fail + 1;
+	} else if ($s == 24) {
+		@coll_charge_fail = @coll_charge_fail + 1;
+	} else {
+		@coll_other = @coll_other + 1;
+	}
+}
+
+// needs: tracepoint:huge_memory:mm_collapse_huge_page_swapin
+tracepoint:huge_memory:mm_collapse_huge_page_swapin
+{
+	@si_calls = @si_calls + 1;
+	@si_pages = @si_pages + args->swapped_in;
+	if (args->ret == 0) {
+		@si_fail = @si_fail + 1;
+	}
+}
+
+// needs: kprobe:swap_readpage
+kprobe:swap_readpage
+/comm == "khugepaged"/
+{
+	@rd_sync = @rd_sync + 1;
+}
+
+// needs: kprobe:swap_readpage_async
+kprobe:swap_readpage_async
+/comm == "khugepaged"/
+{
+	@rd_async = @rd_async + 1;
+}
+
+interval:ms:__INTERVAL_MS__
+{
+	printf("TICK ns=%llu scan_ok=%lld scan_pmd_null=%lld scan_ex_none=%lld scan_ex_swap=%lld scan_lack_ref=%lld scan_other=%lld scan_ok_unmapped=%lld coll_ok=%lld coll_alloc_fail=%lld coll_charge_fail=%lld coll_other=%lld si_calls=%lld si_fail=%lld si_pages=%lld rd_sync=%lld rd_async=%lld\n",
+	       nsecs, @scan_ok, @scan_pmd_null, @scan_ex_none, @scan_ex_swap, @scan_lack_ref, @scan_other,
+	       @scan_ok_unmapped, @coll_ok, @coll_alloc_fail, @coll_charge_fail, @coll_other,
+	       @si_calls, @si_fail, @si_pages, @rd_sync, @rd_async);
+}
+
+END
+{
+	clear(@scan_ok); clear(@scan_pmd_null); clear(@scan_ex_none); clear(@scan_ex_swap);
+	clear(@scan_lack_ref); clear(@scan_other); clear(@scan_ok_unmapped);
+	clear(@coll_ok); clear(@coll_alloc_fail); clear(@coll_charge_fail); clear(@coll_other);
+	clear(@si_calls); clear(@si_fail); clear(@si_pages); clear(@rd_sync); clear(@rd_async);
+}

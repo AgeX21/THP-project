@@ -1,44 +1,60 @@
 #!/usr/bin/env bpftrace
 
-/* =========================================================================
- * 1. THP SPLITTING DIVERGENCE PATHS
- * ========================================================================= */
+/*
+ * Where does the time go when 4 KB pages or 2 MB THPs are swapped out and back in?
+ *
+ * One histogram (power-of-two ns buckets) per probe. Probes cost time: the 4k runs hit
+ * every one of them ~262k times (1 GB), so each pair adds a visible slowdown. Only probes
+ * that name a cost seen in the flamegraphs, or that denominate one, are kept.
+ *
+ * Eviction is one write to memory.high; the reclaim runs inside it:
+ *   shrink_page_list_inner            envelope; "other" = it minus the parts below
+ *     page_referenced                 4k: rmap walk to age every page (~6%)
+ *     try_to_unmap                    rmap walk to unmap (4k ~10%, THP ~4%)
+ *     add_to_swap_profiling           swap slot allocation (4k ~7%, THP ~1%)
+ *     pageout > __swap_writepage      submission to Hermit (4k ~38%, THP ~80%)
+ *
+ * Swap-in:
+ *   4k:  do_swap_page > hermit_swapin_readahead > swap_readpage                  (I/O, ~29%)
+ *                                               > __read_swap_cache_async        (alloc + charge + cache, ~16%)
+ *   THP: do_swap_page > hermit_thp_swapin (97%) > swap_readpage                  (one 2 MB I/O, ~81%)
+ *                                               > mmap_write_lock wait, pmdp_collapse_flush
+ *                                               > PMD install + 512 x swap_free  (~13%)
+ *
+ * THP splitting (does not fire in the no-split mode, kept to prove it stays that way and to
+ * cost it when the mode is off): __split_huge_pmd, split_huge_page_to_list,
+ * deferred_split_huge_page, deferred_split_scan. Free while idle.
+ *
+ * Left out on purpose (measured or read from the flamegraphs, see git history):
+ *   swap_writepage                                same I/O as __swap_writepage, which is the frame in the flamegraph
+ *   hermit_try_to_free_mem_cgroup_pages            = the eviction time the harness already measures
+ *   hermit_swapin_readahead                        93% of do_swap_page, its two children are traced
+ *   mem_cgroup_charge, 2 MB allocation             <1% of THP swap-in (__alloc_pages 0.9%), no charge frame
+ *   try_to_free_swap, delete_from_swap_cache       only hit when the buffer is unmapped at exit
+ *   count() counters                               nothing reads them; histogram invocations say the same
+ */
 
-/* PMD Shattering: Allocates 512 PTEs per 2 MB huge page */
-kprobe:__split_huge_pmd {
-    @start_split_pmd[tid] = nsecs;
-    @thp_pmd_split_count = count();
+/* ========================== EVICTION ========================== */
+
+/* Envelope of the reclaim loop (per batch of pages) */
+kprobe:shrink_page_list_inner {
+    @start_spl[tid] = nsecs;
 }
-kretprobe:__split_huge_pmd /@start_split_pmd[tid]/ {
-    @pmd_split_latency_ns = hist(nsecs - @start_split_pmd[tid]);
-    delete(@start_split_pmd[tid]);
+kretprobe:shrink_page_list_inner /@start_spl[tid]/ {
+    @shrink_page_list_latency_ns = hist(nsecs - @start_spl[tid]);
+    delete(@start_spl[tid]);
 }
 
-/* Synchronous Compound Page Splitting */
-kprobe:split_huge_page_to_list {
-    @start_split_list[tid] = nsecs;
-    @thp_split_list_count = count();
+/* Aging: rmap walk checking the accessed bit (4k only in practice) */
+kprobe:page_referenced {
+    @start_pgref[tid] = nsecs;
 }
-kretprobe:split_huge_page_to_list /@start_split_list[tid]/ {
-    @split_list_latency_ns = hist(nsecs - @start_split_list[tid]);
-    delete(@start_split_list[tid]);
-}
-
-/* Deferred Batch Splitting */
-kprobe:deferred_split_scan {
-    @start_def_split[tid] = nsecs;
-    @thp_def_split_count = count();
-}
-kretprobe:deferred_split_scan /@start_def_split[tid]/ {
-    @deferred_split_latency_ns = hist(nsecs - @start_def_split[tid]);
-    delete(@start_def_split[tid]);
+kretprobe:page_referenced /@start_pgref[tid]/ {
+    @page_referenced_latency_ns = hist(nsecs - @start_pgref[tid]);
+    delete(@start_pgref[tid]);
 }
 
-/* =========================================================================
- * 2. EVICTION & WRITEBACK PATHS
- * ========================================================================= */
-
-/* Reverse Mapping (rmap page-table walks) */
+/* Reverse mapping: rmap walk unmapping the page */
 kprobe:try_to_unmap {
     @start_unmap[tid] = nsecs;
 }
@@ -47,7 +63,7 @@ kretprobe:try_to_unmap /@start_unmap[tid]/ {
     delete(@start_unmap[tid]);
 }
 
-/* Swap Slot Allocation */
+/* Swap slot allocation */
 kprobe:add_to_swap_profiling {
     @start_add_swap[tid] = nsecs;
 }
@@ -56,34 +72,115 @@ kretprobe:add_to_swap_profiling /@start_add_swap[tid]/ {
     delete(@start_add_swap[tid]);
 }
 
-/* Outbound Writeback to Hermit */
-kprobe:swap_writepage {
-    @start_writepage[tid] = nsecs;
+/* Submission of the write to Hermit */
+kprobe:__swap_writepage {
+    @start_swp_wr[tid] = nsecs;
 }
-kretprobe:swap_writepage /@start_writepage[tid]/ {
-    @writepage_latency_ns = hist(nsecs - @start_writepage[tid]);
-    delete(@start_writepage[tid]);
+kretprobe:__swap_writepage /@start_swp_wr[tid]/ {
+    @swap_writepage_io_latency_ns = hist(nsecs - @start_swp_wr[tid]);
+    delete(@start_swp_wr[tid]);
 }
 
-/* =========================================================================
- * 3. SWAP-IN PATHS
- * ========================================================================= */
+/* THP splitting. Idle in the no-split mode; the histogram's invocation count is the number
+ * of splits. */
+kprobe:__split_huge_pmd {
+    @start_pmd_split[tid] = nsecs;
+}
+kretprobe:__split_huge_pmd /@start_pmd_split[tid]/ {
+    @pmd_split_latency_ns = hist(nsecs - @start_pmd_split[tid]);
+    delete(@start_pmd_split[tid]);
+}
+kprobe:split_huge_page_to_list {
+    @start_split_list[tid] = nsecs;
+}
+kretprobe:split_huge_page_to_list /@start_split_list[tid]/ {
+    @split_list_latency_ns = hist(nsecs - @start_split_list[tid]);
+    delete(@start_split_list[tid]);
+}
+kprobe:deferred_split_huge_page {
+    @start_defer_add[tid] = nsecs;
+}
+kretprobe:deferred_split_huge_page /@start_defer_add[tid]/ {
+    @deferred_split_add_latency_ns = hist(nsecs - @start_defer_add[tid]);
+    delete(@start_defer_add[tid]);
+}
+kprobe:deferred_split_scan {
+    @start_defer_scan[tid] = nsecs;
+}
+kretprobe:deferred_split_scan /@start_defer_scan[tid]/ {
+    @deferred_split_scan_latency_ns = hist(nsecs - @start_defer_scan[tid]);
+    delete(@start_defer_scan[tid]);
+}
 
-/* Outer Fault Envelope */
+/* ========================== SWAP-IN ========================== */
+
+/* Outer fault envelope */
 kprobe:do_swap_page_profiling {
     @start_swapin[tid] = nsecs;
-    @swapin_count = count();
 }
 kretprobe:do_swap_page_profiling /@start_swapin[tid]/ {
     @swapin_latency_ns = hist(nsecs - @start_swapin[tid]);
     delete(@start_swapin[tid]);
 }
 
-/* Hermit Remote Readahead Engine */
-kprobe:hermit_swapin_readahead {
-    @start_readahead[tid] = nsecs;
+/* The read from Hermit. Shared by both paths: @in_thp[tid] is set while a thread is
+ * inside hermit_thp_swapin, which tells the 2 MB read from the 4 KB reads. */
+kprobe:swap_readpage {
+    @start_rp[tid] = nsecs;
 }
-kretprobe:hermit_swapin_readahead /@start_readahead[tid]/ {
-    @hermit_readahead_latency_ns = hist(nsecs - @start_readahead[tid]);
-    delete(@start_readahead[tid]);
+kretprobe:swap_readpage /@start_rp[tid]/ {
+    if (@in_thp[tid]) {
+        @thp_readpage_latency_ns = hist(nsecs - @start_rp[tid]);
+        @thp_rp_end[tid] = nsecs;
+    } else {
+        @readpage_latency_ns = hist(nsecs - @start_rp[tid]);
+    }
+    delete(@start_rp[tid]);
+}
+
+/* 4k: allocate the page, charge the memcg, insert it in the swap cache */
+kprobe:__read_swap_cache_async_profiling {
+    @start_rsca[tid] = nsecs;
+}
+kretprobe:__read_swap_cache_async_profiling /@start_rsca[tid]/ {
+    @read_swap_cache_latency_ns = hist(nsecs - @start_rsca[tid]);
+    delete(@start_rsca[tid]);
+}
+
+/* THP: whole 2 MB swap-in. Returns 0 when it does not apply (the fault then takes the 4k
+ * path) and VM_FAULT_RETRY once it did the work, so only non-zero returns are recorded. */
+kprobe:hermit_thp_swapin {
+    @in_thp[tid] = 1;
+    @thp_t0[tid] = nsecs;
+}
+/* End of the I/O -> PMD flush: mmap_write_lock wait + revalidation + anon_vma lock.
+ * This is where threads queue when several fault at once. */
+kprobe:pmdp_collapse_flush /@in_thp[tid]/ {
+    if (@thp_rp_end[tid]) {
+        @thp_lockwait_latency_ns = hist(nsecs - @thp_rp_end[tid]);
+        delete(@thp_rp_end[tid]);
+    }
+    @start_thp_pf[tid] = nsecs;
+}
+/* The PMD flush itself: a TLB shootdown to every CPU running a thread of the process */
+kretprobe:pmdp_collapse_flush /@in_thp[tid] && @start_thp_pf[tid]/ {
+    @thp_pmdflush_latency_ns = hist(nsecs - @start_thp_pf[tid]);
+    delete(@start_thp_pf[tid]);
+}
+/* LRU insertion -> return: install the PMD, 512 x swap_free, mmap_write_unlock */
+kprobe:lru_cache_add_inactive_or_unevictable /@in_thp[tid]/ {
+    @thp_t_lru[tid] = nsecs;
+}
+kretprobe:hermit_thp_swapin /@in_thp[tid]/ {
+    if (retval != 0) {
+        @hermit_thp_swapin_latency_ns = hist(nsecs - @thp_t0[tid]);
+        if (@thp_t_lru[tid]) {
+            @thp_tail_latency_ns = hist(nsecs - @thp_t_lru[tid]);
+        }
+    }
+    delete(@in_thp[tid]);
+    delete(@thp_t0[tid]);
+    delete(@thp_t_lru[tid]);
+    delete(@thp_rp_end[tid]);
+    delete(@start_thp_pf[tid]);
 }

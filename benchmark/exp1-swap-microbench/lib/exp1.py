@@ -24,14 +24,21 @@ CONFIGS = [(m, s) for m in ("4k", "thp") for s in ("private", "shared")]
 NAME = {"4k": "4K", "thp": "THP"}
 
 # bpftrace histogram -> kernel function
-FUNCS = [("unmap_latency_ns", "try_to_unmap"), ("add_to_swap_latency_ns", "add_to_swap"),
-         ("writepage_latency_ns", "swap_writepage"), ("pmd_split_latency_ns", "__split_huge_pmd"),
-         ("split_list_latency_ns", "split_huge_page_to_list"),
-         ("hermit_readahead_latency_ns", "hermit_swapin_readahead"), ("swapin_latency_ns", "do_swap_page")]
-EVICT_PARTS = [("Reverse mapping (try_to_unmap)", ["unmap_latency_ns"], "#257de0"),
-               ("Swap allocation (add_to_swap)", ["add_to_swap_latency_ns"], "#f47230"),
-               ("Writeback (swap_writepage)", ["writepage_latency_ns"], "#00b894"),
-               ("THP splitting (pmd_split + split_list)", ["pmd_split_latency_ns", "split_list_latency_ns"], "#f2a600")]
+# (the figures only show what a dataset measured, so the probes dropped from swap_ops.bt
+# -- swap_writepage, hermit_swapin_readahead -- stay listed for datasets recorded with them)
+FUNCS = [("shrink_page_list_latency_ns", "shrink_page_list_inner"),
+         ("page_referenced_latency_ns", "page_referenced"),
+         ("unmap_latency_ns", "try_to_unmap"), ("add_to_swap_latency_ns", "add_to_swap"),
+         ("swap_writepage_io_latency_ns", "__swap_writepage"), ("writepage_latency_ns", "swap_writepage"),
+         ("pmd_split_latency_ns", "__split_huge_pmd"), ("split_list_latency_ns", "split_huge_page_to_list"),
+         ("deferred_split_add_latency_ns", "deferred_split_huge_page"),
+         ("deferred_split_scan_latency_ns", "deferred_split_scan"),
+         ("swapin_latency_ns", "do_swap_page"),
+         ("hermit_readahead_latency_ns", "hermit_swapin_readahead"),
+         ("readpage_latency_ns", "swap_readpage (4k)"), ("read_swap_cache_latency_ns", "__read_swap_cache_async"),
+         ("hermit_thp_swapin_latency_ns", "hermit_thp_swapin"), ("thp_readpage_latency_ns", "THP: swap_readpage"),
+         ("thp_lockwait_latency_ns", "THP: mmap lock wait"), ("thp_pmdflush_latency_ns", "THP: pmdp_collapse_flush"),
+         ("thp_tail_latency_ns", "THP: PMD install + swap_free")]
 
 
 def style():
@@ -237,7 +244,9 @@ def check(df, traces, cv_limit=5.0, min_trials=5) -> pd.DataFrame:
 
 def show_checks(table):
     color = {"PASS": "#008a17", "WARN": "#a86400", "FAIL": "#c62828"}
-    return table.style.applymap(lambda v: f"color: {color[v]}; font-weight: bold", subset=["status"]) \
+    styler = table.style
+    elementwise = getattr(styler, "map", None) or styler.applymap   # applymap was removed in pandas 3
+    return elementwise(lambda v: f"color: {color[v]}; font-weight: bold", subset=["status"]) \
         .set_properties(**{"text-align": "left"})
 
 
@@ -313,7 +322,7 @@ def _breakdown(traces, access, rw, threads, split, labels, colors, title, xlabel
     vals = {c: [] for c in CONFIGS}
     for e in traces:
         if (e["access"], e["rw"], e["threads"]) == (access, rw, threads):
-            vals[(e["mode"], e["sharing"])].append(split(e["bpftrace_histograms"]))
+            vals[(e["mode"], e["sharing"])].append(split(e["bpftrace_histograms"], (e["mode"], e["sharing"])))
     conf = [c for c in CONFIGS if vals[c]]
     if not conf:
         return None
@@ -341,24 +350,55 @@ def _total_ms(h, name):
 
 
 def fig_eviction_breakdown(traces, access, rw, threads):
-    """Estimated total time per kernel function during one eviction (mean over trials)."""
-    return _breakdown(traces, access, rw, threads,
-                      lambda h: [sum(_total_ms(h, x) for x in hs) for _, hs, _ in EVICT_PARTS],
-                      [p[0] for p in EVICT_PARTS], [p[2] for p in EVICT_PARTS], "Eviction breakdown",
+    """Estimated total time per kernel function during one eviction (mean over trials, summed over threads).
+    The parts do not overlap, and "other" is what remains of shrink_page_list_inner once they are removed."""
+    def split(h, conf):
+        t = lambda n: _total_ms(h, n)
+        io = t("swap_writepage_io_latency_ns") or t("writepage_latency_ns")   # older datasets: swap_writepage
+        parts = [io, t("unmap_latency_ns"), t("add_to_swap_latency_ns"), t("page_referenced_latency_ns")]
+        return parts + [max(t("shrink_page_list_latency_ns") - sum(parts), 0)]
+    return _breakdown(traces, access, rw, threads, split,
+                      ["Writeback submit (__swap_writepage)", "Reverse mapping (try_to_unmap)",
+                       "Swap allocation (add_to_swap)", "Aging (page_referenced)", "other in shrink_page_list"],
+                      ["#00b894", "#257de0", "#f47230", "#7e57c2", "#d9d9d9"], "Eviction breakdown",
                       "estimated time in kernel function per eviction (ms, factor-of-2 buckets)")
 
 
-def fig_swapin_breakdown(traces, access, rw, threads):
-    """Estimated time in the swap-in fault handler, summed over threads (mean over trials).
-    hermit_swapin_readahead runs inside do_swap_page, so the second part is the difference.
-    Whole-THP swap-in does not go through the readahead function."""
-    def split(h):
-        outer, ra = _total_ms(h, "swapin_latency_ns"), _total_ms(h, "hermit_readahead_latency_ns")
-        return [ra, max(outer - ra, 0)]
-    return _breakdown(traces, access, rw, threads, split,
-                      ["hermit_swapin_readahead", "rest of do_swap_page (incl. whole-THP swap-in)"],
-                      ["#7e57c2", "#9fc5e8"], "Swap-in breakdown",
-                      "estimated time per swap-in, summed over threads (ms, factor-of-2 buckets)")
+def fig_swapin_breakdown(traces, access, rw, threads, trials=None):
+    """Where the swap-in wall-clock time went, for one thread on average (mean over trials).
+    Each traced function's time is summed over threads, then divided by the thread count.
+    The parts are the same for both page sizes, each filled from its own functions:
+      I/O          4k: swap_readpage             THP: swap_readpage inside hermit_thp_swapin
+      alloc+charge 4k only: __read_swap_cache_async (the THP allocation is under 1%: not traced)
+      lock + flush THP only: mmap_write_lock wait, revalidation, pmdp_collapse_flush
+      install+free THP only: PMD install, 512 x swap_free, unlock
+      other        the rest of do_swap_page (what the probes do not name)
+    With `trials` (bpftrace-run rows), the bar is completed up to the measured swap-in time by a
+    last part: time outside do_swap_page (thread start/join, probe overhead, estimate error)."""
+    wall = {}
+    if trials is not None and len(trials):
+        d = trials[(trials.access == access) & (trials.rw == rw) & (trials.threads == threads)]
+        wall = d.groupby(["mode", "sharing"])["c_swapin_ms"].median().to_dict()
+
+    def split(h, conf):
+        t = lambda n: _total_ms(h, n) / threads
+        outer = t("swapin_latency_ns")
+        parts = [t("readpage_latency_ns") + t("thp_readpage_latency_ns"),
+                 t("read_swap_cache_latency_ns"),
+                 t("thp_lockwait_latency_ns") + t("thp_pmdflush_latency_ns"),
+                 t("thp_tail_latency_ns")]
+        parts.append(max(outer - sum(parts), 0))
+        if wall:
+            parts.append(max(wall.get(conf, 0) - outer, 0))
+        return parts
+    labels = ["I/O (swap_readpage)", "page alloc + memcg charge (4k)", "mmap lock wait + PMD flush (THP)",
+              "PMD install + swap_free (THP)", "other in do_swap_page"]
+    colors = ["#00b894", "#257de0", "#f47230", "#7e57c2", "#9fc5e8"]
+    if wall:
+        labels.append("outside do_swap_page (or estimate error)"); colors.append("#d9d9d9")
+    return _breakdown(traces, access, rw, threads, split, labels, colors, "Swap-in breakdown",
+                      "swap-in wall-clock time (ms): mean time per thread in each function"
+                      if wall else "estimated time per thread per swap-in (ms, factor-of-2 buckets)")
 
 
 def fig_percentiles(traces, access, rw, threads):
@@ -369,8 +409,9 @@ def fig_percentiles(traces, access, rw, threads):
         return None
     fig, ax = plt.subplots(figsize=(9.5, 6.6))
     off = np.linspace(.3, -.3, len(CONFIGS)); hi = 1e5
-    for i, (key, _) in enumerate(FUNCS):
-        y0 = len(FUNCS) - 1 - i
+    FUNCS_ = [f for f in FUNCS if any(data[c][0].get(f[0]) for c in conf)]   # only what this dataset measured
+    for i, (key, _) in enumerate(FUNCS_):
+        y0 = len(FUNCS_) - 1 - i
         if i % 2 == 0:
             ax.axhspan(y0 - .5, y0 + .5, color="#f5f5f5", lw=0)
         for (m, s), o in zip(CONFIGS, off):
@@ -382,8 +423,9 @@ def fig_percentiles(traces, access, rw, threads):
             ax.plot([p[0], p[2]], [y, y], color=c, lw=1)
             ax.plot([p[0], p[1]], [y, y], color=c, lw=4, solid_capstyle="butt")
             ax.scatter([p[0]], [y], s=55, color=c if s == "private" else "white", edgecolor=c, linewidth=1.5, zorder=5)
-    _time_axis(ax, 100, hi); ax.set_ylim(-.6, len(FUNCS) - .4); ax.grid(axis="y", visible=False)
-    ax.set_yticks(range(len(FUNCS))); ax.set_yticklabels([n for _, n in reversed(FUNCS)], color=INK)
+    _time_axis(ax, 100, hi); ax.set_ylim(-.6, len(FUNCS_) - .4); ax.grid(axis="y", visible=False)
+    ax.set_yticks(range(len(FUNCS_))); ax.set_yticklabels([n for _, n in reversed(FUNCS_)], color=INK)
+    fig.set_size_inches(9.5, 1.8 + .42 * len(FUNCS_))
     ax.set_xlabel("per-call latency (log scale, accurate to a factor of 2)")
     ax.set_title(f"Per-call latency: {access}, {rw}, {threads} thread{'s' * (threads > 1)}")
     h = [Line2D([], [], color=MODE_COLOR[m], lw=4, marker="o", ms=8, mfc=MODE_COLOR[m] if s == "private" else "white",

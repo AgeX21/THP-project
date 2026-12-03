@@ -15,3 +15,4 @@ benchmark/exp1-swap-microbench/src/swap_bench
 benchmark/exp1-swap-microbench/src/swap_bench_omp
 benchmark/exp1-swap-microbench/src/fragment_swap
 hermit/hermit_test
+benchmark/exp2-tlb-vs-fault/src/tlb_bench

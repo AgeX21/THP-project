@@ -1,0 +1,93 @@
+/*
+ * fault_lat.bt - per-fault swap-in latency of one tlb_bench process, measured phase only.
+ *
+ * Template: harness/run-exp2.py replaces __PID__ and __BENCH__ before running it.
+ *
+ * Gate: @on is 1 between the bench's measure_begin() and measure_end() (uprobes), so
+ * population and warm-up faults are not counted.
+ *
+ * Per fault (do_swap_page_profiling, Hermit's do_swap_page), split by kind:
+ *   thp  hermit_thp_swapin returned non-zero inside it (whole 2 MB swapped in)
+ *   4k   everything else (4 KB read, or a swap-cache hit after readahead)
+ * Linear histograms, not power-of-two ones (those are only accurate to 2x):
+ *   *_fine    0.1 us units, 0.5 us steps, up to 200 us
+ *   *_coarse  1 us units, 100 us steps, up to 20 ms
+ * plus exact count and sum. The parser takes percentiles from the fine histogram
+ * below 200 us and from the coarse one above.
+ *
+ * Reclaim run by the bench's own threads (memcg direct reclaim), split by whether it
+ * happened inside a swap-in fault or elsewhere (e.g. a first-touch fault, or the
+ * return to user space after memory.high). The wildcard matches both
+ * try_to_free_mem_cgroup_pages and Hermit's hermit_try_to_free_mem_cgroup_pages;
+ * @rdepth keeps a nested call from being counted twice.
+ */
+
+uprobe:__BENCH__:measure_begin /pid == __PID__/ { @on = 1; }
+uprobe:__BENCH__:measure_end   /pid == __PID__/ { @on = 0; }
+
+kprobe:do_swap_page_profiling /pid == __PID__ && @on/ {
+    @t0[tid] = nsecs;
+    @thp[tid] = 0;
+    @rin[tid] = 0;
+}
+
+kretprobe:hermit_thp_swapin /pid == __PID__ && @t0[tid] && retval != 0/ {
+    @thp[tid] = 1;
+}
+
+kprobe:*try_to_free_mem_cgroup_pages /pid == __PID__ && @on/ {
+    if (@rdepth[tid] == 0) {
+        @r0[tid] = nsecs;
+    }
+    @rdepth[tid] = @rdepth[tid] + 1;
+}
+
+kretprobe:*try_to_free_mem_cgroup_pages /pid == __PID__ && @rdepth[tid] > 0/ {
+    @rdepth[tid] = @rdepth[tid] - 1;
+    if (@rdepth[tid] == 0) {
+        $d = nsecs - @r0[tid];
+        if (@t0[tid]) {
+            @rin[tid] = @rin[tid] + $d;
+        } else {
+            @reclaim_out_n = count();
+            @reclaim_out_sum_ns = sum($d);
+        }
+        delete(@r0[tid]);
+    }
+}
+
+kretprobe:do_swap_page_profiling /pid == __PID__ && @t0[tid]/ {
+    $d = nsecs - @t0[tid];
+    $r = @rin[tid];
+    if (@thp[tid]) {
+        @thp_fine = lhist($d / 100, 0, 2000, 5);
+        @thp_coarse = lhist($d / 1000, 0, 20000, 100);
+        @thp_n = count();
+        @thp_sum_ns = sum($d);
+        if ($r > 0) {
+            @thp_reclaim_n = count();
+            @thp_reclaim_sum_ns = sum($r);
+        }
+    } else {
+        @f4k_fine = lhist($d / 100, 0, 2000, 5);
+        @f4k_coarse = lhist($d / 1000, 0, 20000, 100);
+        @f4k_n = count();
+        @f4k_sum_ns = sum($d);
+        if ($r > 0) {
+            @f4k_reclaim_n = count();
+            @f4k_reclaim_sum_ns = sum($r);
+        }
+    }
+    delete(@t0[tid]);
+    delete(@thp[tid]);
+    delete(@rin[tid]);
+}
+
+END {
+    clear(@t0);
+    clear(@thp);
+    clear(@rin);
+    clear(@r0);
+    clear(@rdepth);
+    clear(@on);
+}
