@@ -3,8 +3,8 @@
 BFS Per-percent Subplot & Analysis Generator (with Auto Broken-Axis Support)
 
 Usage:
-    python3 python/bfs-graph.py summary_never.csv summary_always.csv -o comparison.png
-    python3 python/bfs-graph.py summary.csv -o single_run.png
+    python3 benchmark/gapbs/analysis/bfs-graph.py summary_never.csv summary_always.csv -o comparison.png
+    python3 benchmark/gapbs/analysis/bfs-graph.py summary.csv -o single_run.png
 """
 
 import argparse

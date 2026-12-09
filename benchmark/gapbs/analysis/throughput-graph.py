@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Plot TLB shootdown counts as a function of memory pressure (100% -> 10%).
-Accepts an undefined number of CSV summary files produced by bash/run-gapbs-tlb.sh.
+Plot benchmark performance curves (Throughput/hour) as a function of memory pressure (100% -> 10%).
+Accepts an undefined number of CSV summary files and discards cold-start trial(s) for each run.
 """
 
 import argparse
@@ -16,39 +16,35 @@ import pandas as pd
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Plot TLB shootdowns vs Memory Pressure (100% -> 10%)."
+        description="Plot Throughput/hour vs Memory Pressure (100% -> 10%) dropping cold start trials."
     )
     parser.add_argument(
         "files",
         nargs="*",
-        help="Summary CSV file paths or glob patterns (e.g. ./bfs_results/*/summary.csv). "
+        help="Summary CSV file paths or glob patterns (e.g. benchmark/gapbs/results/bfs/*/summary.csv). "
              "If omitted, scans automatically for summaries in the current directory.",
     )
     parser.add_argument(
         "-o", "--output",
-        default="tlb_shootdowns_vs_memory_pressure.png",
-        help="Path to save the output plot (default: tlb_shootdowns_vs_memory_pressure.png)",
+        default="throughput_vs_memory_pressure.png",
+        help="Path to save the output plot (default: throughput_vs_memory_pressure.png)",
     )
     parser.add_argument(
         "--title",
-        default="TLB Shootdowns vs. Memory Pressure",
+        default="Performance vs. Memory Pressure",
         help="Plot title",
     )
     parser.add_argument(
-        "--column",
-        choices=["tlb_ipis", "tlb_flush_events", "dtlb_load_walks", "dtlb_store_walks"],
-        default="tlb_ipis",
-        help="Summary column to plot (default: tlb_ipis = shootdown IPIs from /proc/interrupts)",
+        "--drop-cold-start",
+        type=int,
+        default=1,
+        help="Number of initial cold-start / warmup trials to drop for every run (default: 1, drops trial_1)",
     )
     parser.add_argument(
-        "--per-trial",
-        action="store_true",
-        help="Divide each run's total by its number of recorded trials",
-    )
-    parser.add_argument(
-        "--log-y",
-        action="store_true",
-        help="Use a logarithmic Y axis",
+        "--metric",
+        choices=["trials", "elapsed"],
+        default="trials",
+        help="Throughput calculation base: 'trials' (median warm trial execution time) or 'elapsed' (sum of warm trial times). Default: trials",
     )
     return parser.parse_args()
 
@@ -62,46 +58,71 @@ def extract_percentage(val):
     return float(match.group(1)) if match else np.nan
 
 
-def load_and_process_summary(file_path, column="tlb_ipis", per_trial=False):
+def load_and_process_summary(file_path, drop_cold_start=1, metric="trials"):
     """
-    Parses a summary CSV (from run-gapbs-tlb.sh) and returns the chosen TLB metric
-    for each memory percentage. Values are totals for the whole run (all trials);
-    with per_trial=True they are divided by the number of recorded trials.
+    Parses a summary CSV file and computes Throughput/hour for each memory percentage,
+    excluding cold-start trials.
     """
     df = pd.read_csv(file_path)
 
+    # 1. Identify percentage column
     if "percent" in df.columns:
         df["pct_clean"] = df["percent"].apply(extract_percentage)
     elif "limit" in df.columns:
         df["pct_clean"] = df["limit"].apply(extract_percentage)
     else:
         raise ValueError(f"Neither 'percent' nor 'limit' column found in {file_path}")
+
+    # Drop rows without valid percentage
     df = df.dropna(subset=["pct_clean"])
 
-    if column not in df.columns:
-        raise ValueError(
-            f"Column '{column}' not found in {file_path} (was it produced by run-gapbs-tlb.sh?)"
-        )
+    # 2. Extract and numerically sort trial columns (trial_1, trial_2, ..., trial_16)
+    raw_trial_cols = [c for c in df.columns if re.match(r"^trial_\d+$", c)]
+    trial_cols = sorted(raw_trial_cols, key=lambda c: int(re.search(r"\d+", c).group()))
 
-    trial_cols = [c for c in df.columns if re.match(r"^trial_\d+$", c)]
+    # 3. Discard cold-start trials (e.g. drop trial_1)
+    if drop_cold_start > 0:
+        if drop_cold_start >= len(trial_cols):
+            raise ValueError(
+                f"Cannot drop {drop_cold_start} trials; only {len(trial_cols)} trials exist in {file_path}"
+            )
+        warm_trial_cols = trial_cols[drop_cold_start:]
+    else:
+        warm_trial_cols = trial_cols
 
-    values = []
+    throughputs = []
+
     for _, row in df.iterrows():
-        # Older run-gapbs-tlb.sh flagged the complete last run as failed: only drop
-        # a failed row if it is missing trials.
-        complete = bool(trial_cols) and pd.to_numeric(row[trial_cols], errors="coerce").notna().all()
-        if "exit_code" in row and row["exit_code"] != 0 and not complete:
-            values.append(np.nan)
+        # Check if run died or failed
+        if "exit_code" in row and row["exit_code"] != 0:
+            throughputs.append(np.nan)
             continue
-        v = pd.to_numeric(row[column], errors="coerce")
-        if per_trial and pd.notna(v):
-            n = pd.to_numeric(row[trial_cols], errors="coerce").notna().sum()
-            v = v / n if n > 0 else np.nan
-        values.append(v)
 
-    df["tlb_value"] = values
+        if warm_trial_cols:
+            # Parse only the warm trial durations (seconds)
+            warm_times = pd.to_numeric(row[warm_trial_cols], errors="coerce").dropna().values
+            
+            if len(warm_times) > 0 and np.median(warm_times) > 0:
+                if metric == "trials":
+                    # Throughput = 3600 / Median_Warm_Trial_Time (operations per hour)
+                    tp = 3600.0 / np.median(warm_times)
+                else:
+                    # Elapsed warm time throughput
+                    tp = (len(warm_times) * 3600.0) / np.sum(warm_times)
+            else:
+                tp = np.nan
+        else:
+            # Fallback if no trial columns exist
+            elapsed_sec = float(row.get("elapsed_sec", np.nan))
+            tp = 3600.0 / elapsed_sec if elapsed_sec > 0 else np.nan
+
+        throughputs.append(tp)
+
+    df["throughput_per_hour"] = throughputs
+
+    # Sort strictly descending by percentage (100% -> 10%)
     df = df.sort_values(by="pct_clean", ascending=False)
-    return df
+    return df, len(warm_trial_cols)
 
 
 def derive_label(file_path, df):
@@ -144,6 +165,7 @@ def main():
         print("ERROR: No summary CSV files found. Specify files as arguments.")
         return
 
+    print(f"Dropping first {args.drop_cold_start} trial(s) from each run.")
     print(f"Found {len(resolved_files)} summaries to plot:")
     for f in resolved_files:
         print(f" - {f}")
@@ -157,10 +179,12 @@ def main():
 
     for idx, fpath in enumerate(resolved_files):
         try:
-            df = load_and_process_summary(
-                fpath, column=args.column, per_trial=args.per_trial
+            df, n_warm = load_and_process_summary(
+                fpath,
+                drop_cold_start=args.drop_cold_start,
+                metric=args.metric,
             )
-            if df.empty or df["tlb_value"].dropna().empty:
+            if df.empty or df["throughput_per_hour"].dropna().empty:
                 print(f"Skipping {fpath}: No valid data points.")
                 continue
 
@@ -169,11 +193,11 @@ def main():
 
             plt.plot(
                 df["pct_clean"],
-                df["tlb_value"],
+                df["throughput_per_hour"],
                 marker=marker,
                 linewidth=2.0,
                 markersize=7,
-                label=label,
+                label=f"{label} ({n_warm} warm trials)",
             )
             plotted_curves += 1
         except Exception as e:
@@ -189,16 +213,7 @@ def main():
     # Configure axes, labels, and ticks
     plt.title(args.title, fontsize=14, fontweight="bold", pad=12)
     plt.xlabel("Memory Limit (% of Baseline RAM)", fontsize=12, labelpad=10)
-    ylabels = {
-        "tlb_ipis": "TLB Shootdown IPIs",
-        "tlb_flush_events": "TLB Flush Events (tlb:tlb_flush)",
-        "dtlb_load_walks": "dTLB Load Page Walks",
-        "dtlb_store_walks": "dTLB Store Page Walks",
-    }
-    ylabel = ylabels[args.column] + (" per Trial" if args.per_trial else " per Run")
-    plt.ylabel(ylabel, fontsize=12, labelpad=10)
-    if args.log_y:
-        plt.yscale("log")
+    plt.ylabel("Throughput (Operations / Hour)", fontsize=12, labelpad=10)
 
     # Discrete 10% ticks from 100 down to 10
     pct_ticks = np.arange(100, 0, -10)

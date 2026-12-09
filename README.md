@@ -8,16 +8,24 @@ and a swap micro-benchmark (experiment 1) comparing 4 KB pages and 2 MB THPs.
 
 | Path | What it is |
 | --- | --- |
-| `bash/` | Host setup (`setup-all.sh` and the scripts it calls), `verify-environment-setup.sh`, `print-state.sh` (machine state, printed and saved as `flags.txt` by every benchmark), cgroup helpers, `run-gapbs.sh` (throughput), `run-gapbs-tlb.sh` (TLB shootdowns), `run-gapbs-mixed.sh` (huge/regular page mix) |
-| `python/` | Plotting for the GAPBS runs: `throughput-graph.py`, `tlb-graph.py`, `bfs-graph.py` |
+| `bash/` | Shared host setup (`setup-all.sh` and the scripts it calls), `verify-environment-setup.sh`, `print-state.sh` (machine state, printed and saved as `flags.txt` by every benchmark), cgroup helpers |
+| `benchmark/gapbs/` | Everything GAPBS, see below |
 | `benchmark/exp1-swap-microbench/` | Experiment 1, see below |
-| `gapbs/` | GAP Benchmark Suite sources (build with `make`) |
 | `hermit/` | Hermit kernel/remoteswap sources and helper scripts |
 | `hermit/patches/` | Our kernel changes as patches (the kernel tree itself is not tracked); `apply-patches.sh` applies all of them |
-| `hugemix/` | `LD_PRELOAD` shim giving a chosen share of a program's memory huge pages (`run-gapbs-mixed.sh`) |
-| `figures/` | GAPBS figures |
 | `archive/` | Old, superseded runs, figures and scripts (kept for reference only) |
-| `bfs_results/`, `pr_results/` | Created by `run-gapbs.sh` for new runs (not tracked until you commit them) |
+
+### GAPBS (`benchmark/gapbs/`)
+
+| Folder | Contents |
+| --- | --- |
+| `suite/` | GAP Benchmark Suite sources (build with `make`) |
+| `harness/` | `run-gapbs.sh` (throughput), `run-gapbs-tlb.sh` (TLB shootdowns), `run-gapbs-mixed.sh` (huge/regular page mix); need root |
+| `analysis/` | Plotting: `throughput-graph.py`, `tlb-graph.py`, `bfs-graph.py` |
+| `hugemix/` | `LD_PRELOAD` shim giving a chosen share of a program's memory huge pages (`run-gapbs-mixed.sh`) |
+| `results/<bfs\|pr>/` | Runs; the harness scripts add `<thp>_<timestamp>/` directories here |
+| `figures/` | GAPBS figures |
+| `../../archive/gapbs/` | Older runs, figures and the mixed-pages plot script |
 
 ### Experiment 1 (`benchmark/exp1-swap-microbench/`)
 
@@ -48,13 +56,13 @@ All commands below are run **from this directory**.
 sudo bash/setup-all.sh
 
 # 2. GAPBS runs: kernel = bfs|pr, THP mode = always|never|madvise
-sudo bash/run-gapbs.sh bfs always
-sudo bash/run-gapbs.sh pr never
+sudo benchmark/gapbs/harness/run-gapbs.sh bfs always
+sudo benchmark/gapbs/harness/run-gapbs.sh pr never
 #    RECLAIM=1|0 forces the swap-out step between runs (default: on in run-gapbs.sh; run-gapbs-tlb.sh: on for bfs, off for pr)
 
 # 3. Plot them (no sudo needed)
-python3 python/throughput-graph.py --drop-cold-start 1 ./bfs_results/*/summary.csv
-python3 python/bfs-graph.py never_summary.csv always_summary.csv -o output.png
+python3 benchmark/gapbs/analysis/throughput-graph.py --drop-cold-start 1 benchmark/gapbs/results/bfs/*/summary.csv
+python3 benchmark/gapbs/analysis/bfs-graph.py never_summary.csv always_summary.csv -o output.png
 ```
 
 Experiment 1:

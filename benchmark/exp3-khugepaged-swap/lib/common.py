@@ -19,7 +19,7 @@ REPO_ROOT = EXP_DIR.parents[1]
 RESULTS_ROOT = EXP_DIR / "results"
 FIGURES_ROOT = EXP_DIR / "figures"
 PRINT_STATE = REPO_ROOT / "bash/print-state.sh"
-GAPBS = REPO_ROOT / "gapbs"
+GAPBS = REPO_ROOT / "benchmark/gapbs/suite"
 SWEEPS = ("sweep",)
 
 

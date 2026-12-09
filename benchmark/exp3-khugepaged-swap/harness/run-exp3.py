@@ -53,7 +53,7 @@ THP = Path("/sys/kernel/mm/transparent_hugepage")
 KH = THP / "khugepaged"
 BT_TEMPLATE = common.EXP_DIR / "src/khugepaged.bt"
 
-# GAPBS scale-25 uniform footprint used by bash/run-gapbs.sh as "100 %" (~4.8 GB)
+# GAPBS scale-25 uniform footprint used by benchmark/gapbs/harness/run-gapbs.sh as "100 %" (~4.8 GB)
 BASE_BYTES = 5153960756
 KH_OFF_SLEEP_MS = 3_600_000     # "khugepaged off" baseline: one scan per hour
 
