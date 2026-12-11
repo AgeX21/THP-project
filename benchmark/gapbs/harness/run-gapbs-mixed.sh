@@ -1,7 +1,7 @@
 #!/bin/bash
 # Mixed 2MB / 4KB page experiment for a GAPBS kernel under a fixed memory limit.
 #
-#   sudo bash/run-gapbs-mixed.sh [kernel=pr]
+#   sudo benchmark/gapbs/harness/run-gapbs-mixed.sh [kernel=pr]
 #
 # For every (HUGE_PCT, limit) pair a fresh process is started with the
 # libhugemix.so shim preloaded (THP is forced to 'madvise'), the graph is built
@@ -14,17 +14,18 @@
 #   HUGE_LAYOUT=interleave|contig
 #   NUM_TRIALS=16  PERF=1  RUN_TIMEOUT=3600  BUILD_TIMEOUT=1800
 #
-# Output: <kernel>_results/mixed_<timestamp>/ (summary.csv, perf CSVs, logs, flags.txt).
+# Output: benchmark/gapbs/results/<kernel>/mixed_<timestamp>/ (summary.csv, perf CSVs, logs, flags.txt).
 set -euo pipefail
 
 KERNEL="${1:-pr}"
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
-source "${SCRIPT_DIR}/own.sh"
+GAPBS_DIR="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
+REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../../.." && pwd)"
+source "${REPO_ROOT}/bash/own.sh"
 
 CGROUP="/sys/fs/cgroup/hermit"
-BIN="${REPO_ROOT}/gapbs/${KERNEL}"
-SHIM="${REPO_ROOT}/hugemix/libhugemix.so"
+BIN="${GAPBS_DIR}/suite/${KERNEL}"
+SHIM="${GAPBS_DIR}/hugemix/libhugemix.so"
 HERMIT="${REPO_ROOT}/hermit"
 
 THREADS=8
@@ -40,14 +41,14 @@ RUN_TIMEOUT="${RUN_TIMEOUT:-3600}"
 PERF="${PERF:-1}"
 PERF_EVENTS="tlb:tlb_flush,dtlb_load_misses.walk_completed,dtlb_store_misses.walk_completed"
 
-RESULTS_DIR="${REPO_ROOT}/${KERNEL}_results/mixed_$(date +%Y%m%d_%H%M%S)"
+RESULTS_DIR="${GAPBS_DIR}/results/${KERNEL}/mixed_$(date +%Y%m%d_%H%M%S)"
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 sep() { printf '%*s\n' 70 '' | tr ' ' '='; }
 
 [[ $EUID -eq 0 ]] || die "Run with sudo"
 [[ -x "$BIN" ]]  || die "missing $BIN"
-[[ -f "$SHIM" ]] || die "missing $SHIM (cd hugemix && g++ -std=c++11 -O2 -shared -fPIC -o libhugemix.so hugemix.cc -pthread)"
+[[ -f "$SHIM" ]] || die "missing $SHIM (cd ${GAPBS_DIR}/hugemix && g++ -std=c++11 -O2 -shared -fPIC -o libhugemix.so hugemix.cc -pthread)"
 [[ -f "$CGROUP/memory.max" ]] || die "cgroup $CGROUP not set up"
 grep -q '^ *TLB:' /proc/interrupts || die "No TLB row in /proc/interrupts"
 if [[ "$PERF" == "1" ]]; then
@@ -59,7 +60,7 @@ echo madvise > /sys/kernel/mm/transparent_hugepage/enabled
 echo "THP: $(cat /sys/kernel/mm/transparent_hugepage/enabled)"
 {
     echo "huge_pcts: $HUGE_PCTS"; echo "limit_pcts: $LIMIT_PCTS"; echo "layout: $HUGE_LAYOUT"
-    "$SCRIPT_DIR/print-state.sh"
+    "$REPO_ROOT/bash/print-state.sh"
 } | tee "$RESULTS_DIR/flags.txt"
 give_back "$(dirname "$RESULTS_DIR")"
 

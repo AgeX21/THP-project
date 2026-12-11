@@ -1,13 +1,18 @@
 #!/bin/bash
-# Run a GAPBS kernel (bfs or pr) under the Hermit cgroup at decreasing memory limits.
+# Same as run-gapbs.sh, plus TLB shootdown counters for every memory limit.
 #
-#   sudo bash/run-gapbs.sh <bfs|pr> <always|never|madvise>
+#   sudo benchmark/gapbs/harness/run-gapbs-tlb.sh <bfs|pr> <always|never|madvise>
 #
 # Reclaim between runs (force swap-out before each limit):
-#   default: on.  Override with RECLAIM=1 or RECLAIM=0.
+#   default: on for bfs, off for pr.  Override with RECLAIM=1 or RECLAIM=0.
 #
-# Output: <kernel>_results/<thp>_<timestamp>/ (summary.csv with one row per memory
-# limit, logs, flags.txt). Plot with python/throughput-graph.py.
+# TLB metrics, measured only between the trigger and the next "Waiting for input":
+#   - /proc/interrupts "TLB:" row delta (shootdown IPIs received), always on.
+#   - perf stat (counting mode, system-wide): tlb:tlb_flush + dTLB page walks.
+#     Disable with PERF=0 (only /proc/interrupts is then collected).
+#
+# Output: benchmark/gapbs/results/<kernel>/<thp>_tlb_<timestamp>/ (summary.csv, perf CSVs, logs,
+# flags.txt). Plot with benchmark/gapbs/analysis/tlb-graph.py.
 set -euo pipefail
 
 usage() {
@@ -18,10 +23,10 @@ usage() {
 [[ $# -ge 2 ]] || usage
 
 KERNEL="$1"
-# if [[ "$KERNEL" != "bfs" && "$KERNEL" != "pr" ]]; then
-#     echo "ERROR: Invalid kernel '$KERNEL'. Choose from: bfs, pr."
-#     exit 1
-# fi
+if [[ "$KERNEL" != "bfs" && "$KERNEL" != "pr" ]]; then
+    echo "ERROR: Invalid kernel '$KERNEL'. Choose from: bfs, pr."
+    exit 1
+fi
 
 THP_MODE="$2"
 if [[ "$THP_MODE" != "always" && "$THP_MODE" != "never" && "$THP_MODE" != "madvise" ]]; then
@@ -30,14 +35,19 @@ if [[ "$THP_MODE" != "always" && "$THP_MODE" != "never" && "$THP_MODE" != "madvi
 fi
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
-source "${SCRIPT_DIR}/own.sh"
+GAPBS_DIR="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
+REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../../.." && pwd)"
+source "${REPO_ROOT}/bash/own.sh"
 KERNEL_UC="${KERNEL^^}"
 
-RECLAIM="${RECLAIM:-1}"
+if [[ "$KERNEL" == "bfs" ]]; then
+    RECLAIM="${RECLAIM:-1}"
+else
+    RECLAIM="${RECLAIM:-0}"
+fi
 
 CGROUP="/sys/fs/cgroup/hermit"
-BIN="${REPO_ROOT}/gapbs/${KERNEL}"
+BIN="${GAPBS_DIR}/suite/${KERNEL}"
 HERMIT="${REPO_ROOT}/hermit"
 
 THREADS=8
@@ -50,7 +60,15 @@ BASE_MAX_BYTES=5153960756
 PERCENTAGES=(100 90 80 70 60 50 40 30 20 10)
 NUM_REPEATS=${#PERCENTAGES[@]}
 
-RESULTS_DIR="${REPO_ROOT}/${KERNEL}_results/${THP_MODE}_$(date +%Y%m%d_%H%M%S)"
+# Max seconds to wait for the next line from the benchmark (a stalled run
+# fails loudly instead of hanging forever).
+BUILD_TIMEOUT="${BUILD_TIMEOUT:-1800}"
+RUN_TIMEOUT="${RUN_TIMEOUT:-3600}"
+
+PERF="${PERF:-1}"
+PERF_EVENTS="tlb:tlb_flush,dtlb_load_misses.walk_completed,dtlb_store_misses.walk_completed"
+
+RESULTS_DIR="${GAPBS_DIR}/results/${KERNEL}/${THP_MODE}_tlb_$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$RESULTS_DIR"
 
 # ------------------------------------------------------------
@@ -88,6 +106,58 @@ get_memory_current() {
     cat "$CGROUP/memory.current"
 }
 
+# Per-CPU TLB shootdown IPI counts (one number per line)
+read_tlb_ipis() {
+    awk '$1 == "TLB:" { for (i = 2; i <= NF && $i ~ /^[0-9]+$/; i++) print $i }' /proc/interrupts
+}
+
+PERF_PID=""
+
+start_perf() {
+    local out="$1"
+    [[ "$PERF" == "1" ]] || return 0
+    # No workload command: system-wide perf stat just waits for a signal.
+    # (With "-- sleep infinity" perf kept waiting for its sleep child after
+    # SIGINT, and the wait in stop_perf blocked forever.)
+    perf stat -a -x, -e "$PERF_EVENTS" -o "$out" 2>"${out}.err" &
+    PERF_PID=$!
+    sleep 0.5   # let perf open its events before the workload starts
+    if ! kill -0 "$PERF_PID" 2>/dev/null; then
+        echo "WARNING: perf exited at startup: $(head -c 300 "${out}.err" 2>/dev/null)" >&2
+        PERF_PID=""
+    fi
+}
+
+stop_perf() {
+    [[ -n "$PERF_PID" ]] || return 0
+    # SIGINT makes perf stat print its totals. Never wait unbounded: escalate.
+    kill -INT "$PERF_PID" 2>/dev/null || true
+    local i
+    for ((i = 0; i < 50; i++)); do   # up to 5 s
+        kill -0 "$PERF_PID" 2>/dev/null || break
+        sleep 0.1
+    done
+    if kill -0 "$PERF_PID" 2>/dev/null; then
+        echo "WARNING: perf did not exit after SIGINT, killing it" >&2
+        kill -9 "$PERF_PID" 2>/dev/null || true
+    fi
+    wait "$PERF_PID" 2>/dev/null || true
+    PERF_PID=""
+}
+
+# Print the counter value for an event from a perf -x, CSV; warn if multiplexed.
+perf_value() {
+    local file="$1" event="$2"
+    awk -F, -v ev="$event" '
+        $3 == ev {
+            if ($1 ~ /^</) { print "NaN"; found = 1; exit }
+            print $1
+            if ($5 != "" && $5 + 0 < 99.99) print "WARNING: " ev " ran " $5 "% of the time (multiplexed)" > "/dev/stderr"
+            found = 1; exit
+        }
+        END { if (!found) print "NaN" }' "$file"
+}
+
 # ------------------------------------------------------------
 # System Pre-checks
 # ------------------------------------------------------------
@@ -102,6 +172,12 @@ require_root
 
 command -v taskset >/dev/null || die "taskset not found"
 command -v python3 >/dev/null || die "python3 not found"
+grep -q '^ *TLB:' /proc/interrupts || die "No TLB row in /proc/interrupts"
+if [[ "$PERF" == "1" ]]; then
+    command -v perf >/dev/null || die "perf not found (or run with PERF=0)"
+    [[ -r /sys/kernel/tracing/events/tlb/tlb_flush/id || -r /sys/kernel/debug/tracing/events/tlb/tlb_flush/id ]] \
+        || die "tlb:tlb_flush tracepoint not readable (need root/tracefs, or run with PERF=0)"
+fi
 
 # ------------------------------------------------------------
 # Apply THP Setting (Set once at startup, never touched again)
@@ -112,7 +188,7 @@ ACTUAL_THP=$(cat /sys/kernel/mm/transparent_hugepage/enabled)
 echo "Configured THP mode: $ACTUAL_THP"
 
 # Record the machine state so each result set says how it was produced
-"$SCRIPT_DIR/print-state.sh" | tee "$RESULTS_DIR/flags.txt"
+"$REPO_ROOT/bash/print-state.sh" | tee "$RESULTS_DIR/flags.txt"
 give_back "$(dirname "$RESULTS_DIR")"
 
 # ------------------------------------------------------------
@@ -126,6 +202,10 @@ mkfifo "$FIFO_IN" "$FIFO_OUT"
 cleanup() {
     give_back "$(dirname "$RESULTS_DIR")" || true
     echo "Cleaning up processes and FIFOs..."
+    if [[ -n "${PERF_PID:-}" ]]; then
+        kill -9 "$PERF_PID" 2>/dev/null || true
+        pkill -P "$PERF_PID" 2>/dev/null || true
+    fi
     if [[ -n "${BIN_PID:-}" ]] && kill -0 "$BIN_PID" 2>/dev/null; then
         kill -9 "$BIN_PID" 2>/dev/null || true
     fi
@@ -133,7 +213,9 @@ cleanup() {
     exec 4<&- 2>/dev/null || true
     rm -f "$FIFO_IN" "$FIFO_OUT" 2>/dev/null || true
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # ------------------------------------------------------------
 # Summary CSV Header Initialization
@@ -144,6 +226,7 @@ CSV_HEADER="run_number,thp,percent,limit_bytes,elapsed_sec,exit_code"
 for ((t = 1; t <= NUM_TRIALS; t++)); do
     CSV_HEADER="${CSV_HEADER},trial_${t}"
 done
+CSV_HEADER="${CSV_HEADER},tlb_ipis,tlb_flush_events,dtlb_load_walks,dtlb_store_walks"
 echo "$CSV_HEADER" > "$SUMMARY_CSV"
 
 # ------------------------------------------------------------
@@ -220,13 +303,16 @@ exec 4< "$FIFO_OUT"
 BUILD_LOG="$RESULTS_DIR/graph_build.log"
 echo "Building graph... waiting for initial prompt..."
 
-while IFS= read -r line <&4; do
+GOT_PROMPT=0
+while IFS= read -t "$BUILD_TIMEOUT" -r line <&4; do
     echo "$line" | tee -a "$BUILD_LOG"
     if [[ "$line" =~ "Waiting for input" ]]; then
         echo "Graph construction complete. ${KERNEL_UC} is paused."
+        GOT_PROMPT=1
         break
     fi
 done
+[[ "$GOT_PROMPT" == "1" ]] || die "No 'Waiting for input' from ${KERNEL_UC} after graph build (exited or timed out)."
 
 # ------------------------------------------------------------
 # Step 2: Run Experiments for each Memory Percentage
@@ -261,6 +347,9 @@ for PCT in "${PERCENTAGES[@]}"; do
 
     # 2. Trigger run
     echo "Sending newline to trigger ${KERNEL_UC} execution..."
+    PERF_CSV="$RESULTS_DIR/perf_run_${RUN_NUMBER}_${PCT}pct.csv"
+    mapfile -t TLB_BEFORE < <(read_tlb_ipis)
+    start_perf "$PERF_CSV"
     START_NS=$(date +%s%N)
     echo "" >&3
 
@@ -268,7 +357,8 @@ for PCT in "${PERCENTAGES[@]}"; do
     declare -a TRIAL_TIMES=()
     EXIT_CODE=0
 
-    while IFS= read -r line <&4; do
+    GOT_PROMPT=0
+    while IFS= read -t "$RUN_TIMEOUT" -r line <&4; do
         echo "$line" | tee -a "$RUN_LOG"
 
         if [[ "$line" =~ Trial[[:space:]]+Time:[[:space:]]*([0-9.]+) ]]; then
@@ -276,11 +366,42 @@ for PCT in "${PERCENTAGES[@]}"; do
         fi
 
         if [[ "$line" =~ "Waiting for input" ]]; then
+            GOT_PROMPT=1
             break
         fi
     done
+    # GAPBS exits after its last repeat instead of prompting again.
+    if [[ $RUN_NUMBER -eq $NUM_REPEATS && ${#TRIAL_TIMES[@]} -eq $NUM_TRIALS ]]; then
+        GOT_PROMPT=1
+    fi
+    if [[ "$GOT_PROMPT" != "1" ]]; then
+        echo "WARNING: no 'Waiting for input' from ${KERNEL_UC} (exited or ${RUN_TIMEOUT}s timeout)" | tee -a "$RUN_LOG"
+        EXIT_CODE=1
+    fi
 
     END_NS=$(date +%s%N)
+    mapfile -t TLB_AFTER < <(read_tlb_ipis)
+    stop_perf
+
+    TLB_TOTAL=0
+    TLB_PER_CPU=""
+    for ((c = 0; c < ${#TLB_AFTER[@]}; c++)); do
+        d=$(( TLB_AFTER[c] - ${TLB_BEFORE[c]:-0} ))
+        TLB_TOTAL=$((TLB_TOTAL + d))
+        TLB_PER_CPU="${TLB_PER_CPU}${d} "
+    done
+
+    TLB_FLUSH="NaN"; DTLB_LD="NaN"; DTLB_ST="NaN"
+    if [[ "$PERF" == "1" && -s "$PERF_CSV" ]]; then
+        TLB_FLUSH=$(perf_value "$PERF_CSV" "tlb:tlb_flush")
+        DTLB_LD=$(perf_value "$PERF_CSV" "dtlb_load_misses.walk_completed")
+        DTLB_ST=$(perf_value "$PERF_CSV" "dtlb_store_misses.walk_completed")
+    fi
+    {
+        echo "TLB shootdown IPIs (/proc/interrupts): total=$TLB_TOTAL per-cpu=[ ${TLB_PER_CPU}]"
+        echo "perf: tlb_flush=$TLB_FLUSH dtlb_load_walks=$DTLB_LD dtlb_store_walks=$DTLB_ST"
+    } | tee -a "$RUN_LOG"
+
     ELAPSED_NS=$((END_NS - START_NS))
     ELAPSED_SEC=$(awk "BEGIN {printf \"%.6f\", $ELAPSED_NS / 1000000000}")
 
@@ -307,9 +428,14 @@ for PCT in "${PERCENTAGES[@]}"; do
         TIME_VAL="${TRIAL_TIMES[t]:-NaN}"
         CSV_ROW="${CSV_ROW},${TIME_VAL}"
     done
+    CSV_ROW="${CSV_ROW},${TLB_TOTAL},${TLB_FLUSH},${DTLB_LD},${DTLB_ST}"
     echo "$CSV_ROW" >> "$SUMMARY_CSV"
 
     echo "Completed Run $RUN_NUMBER (${PCT}%). Recorded ${#TRIAL_TIMES[@]} trials."
+    if [[ "$EXIT_CODE" != "0" ]]; then
+        echo "Aborting: run $RUN_NUMBER failed, later runs would not be valid." >&2
+        break
+    fi
     sleep 2
 done
 

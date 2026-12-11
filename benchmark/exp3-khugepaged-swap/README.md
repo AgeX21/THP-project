@@ -34,7 +34,7 @@ A fresh GAPBS process per run (`pr -u 25 -n <trials> -R 1`, 8 threads, CPUs 0-7,
 2. build the graph with no limit
 3. start bpftrace and the sampler (vmstat, khugepaged sysfs counters, cgroup `memory.current` / `memory.stat`, every `--interval-ms`)
 4. t = 0: trials start, still no limit
-5. t = `--warm-s` (20 s): `memory.max` = `--budget` % (50) of the GAPBS footprint (~4.8 GB, the same "100 %" as `bash/run-gapbs.sh`). This is the pressure onset.
+5. t = `--warm-s` (20 s): `memory.max` = `--budget` % (50) of the GAPBS footprint (~4.8 GB, the same "100 %" as `benchmark/gapbs/harness/run-gapbs.sh`). This is the pressure onset.
 6. the run ends after the last trial. Total time = fixed work, so it measures the cost or benefit of the configuration.
 
 Every run has a time series, so the same sweep feeds both graphs.

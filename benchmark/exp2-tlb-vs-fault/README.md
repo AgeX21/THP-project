@@ -29,7 +29,7 @@ Only the measured phase (after `--warmup-s`) is counted:
 
 ## Sweeps
 
-Each sweep has three configs: `4k`, `thp` (THP swap-in off) and `thp_swapin` (on). The harness sets `thp_swapin` and `speculative_lock=N` in debugfs before every trial. Limits use `memory.max`, like `bash/run-gapbs.sh`.
+Each sweep has three configs: `4k`, `thp` (THP swap-in off) and `thp_swapin` (on). The harness sets `thp_swapin` and `speculative_lock=N` in debugfs before every trial. Limits use `memory.max`, like `benchmark/gapbs/harness/run-gapbs.sh`.
 
 | sweep | graph | setup (defaults) | approx. time at -n 3 |
 |---|---|---|---|
