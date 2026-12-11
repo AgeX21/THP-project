@@ -96,7 +96,9 @@ link.addInterface(host_if)
 link.addInterface(mem_if)
 if params.linkKbps > 0:
     link.bandwidth = params.linkKbps
-link.setNoBandwidthShaping()   # no delay node / shaping in the path: latency is what we measure
-link.setNoInterSwitchLinks()   # keep both nodes on one switch
+# No delay node is inserted: we set no latency/loss, and the bandwidth equals the NIC speed.
+# Keep both nodes on one switch if this geni-lib version supports asking for it.
+if hasattr(link, "setNoInterSwitchLinks"):
+    link.setNoInterSwitchLinks()
 
 pc.printRequestRSpec(request)
