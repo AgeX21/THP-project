@@ -1,0 +1,199 @@
+#!/usr/bin/env bash
+# Set up the CloudLab compute node ("host") for the THP/Hermit experiments.
+#
+#   cloudlab/setup-host.sh kernel [hermit-kernel.tar.gz | kernel-dir]   (no arg: tree already in the repo)
+#       build + install the Hermit kernel, arm it for ONE boot, then: sudo reboot
+#   cloudlab/setup-host.sh after-boot
+#       check we booted Hermit, make it the default, build rswap-client (RDMA_BLK),
+#       GAPBS and the exp benchmarks, print what the memory node needs.
+#   cloudlab/setup-host.sh layout
+#       just print the CPU/NUMA layout checks.
+#
+# Run from the repo clone (expected at /mydata/THP-project). Uses sudo where needed.
+set -Eeuo pipefail
+
+REPO="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+SRC="$REPO/hermit/linux-5.14-rc5"            # bash/run-gapbs*.sh expect the tree here
+BUILD="${BUILD:-/mydata/hermit-build}"
+NO_OFA="/mydata/ofa-none"                     # empty stand-in for MLNX_OFED (see build_rswap)
+KVER="5.14.0-rc5-hermit"
+GRUB_ENTRY="Advanced options for Ubuntu>Ubuntu, with Linux ${KVER}"
+BENCH_CPUS="0-7"
+NOHZ_CPUS="0-13"                              # same as rs3labsrv4
+
+die() { echo "ERROR: $*" >&2; exit 1; }
+step() { echo; echo "=== $* ==="; }
+
+phys_cores() { lscpu -p=CORE,SOCKET | grep -v '^#' | sort -u | wc -l; }
+
+layout() {
+    step "CPU / NUMA layout"
+    lscpu | grep -E 'Model name|Socket|Core\(s\) per|Thread\(s\) per|NUMA node[0-9]* CPU'
+    echo "physical cores: $(phys_cores), online CPUs: $(nproc)"
+    # The harness pins benchmarks to CPUs 0-7 + NUMA node 0 and keeps nohz_full on 0-13.
+    # Some machines number CPUs alternately across sockets (0,2,4.. on node 0); then those ranges are wrong.
+    local bad
+    bad=$(lscpu -p=CPU,NODE | grep -v '^#' | awk -F, '$1<=13 && $2!=0 {print $1}' | tr '\n' ' ')
+    if [[ -n "$bad" ]]; then
+        echo "WARNING: CPUs ${bad}are NOT on NUMA node 0. bash/setup-cgroup.sh (0-7, mems 0),"
+        echo "         nohz_full=${NOHZ_CPUS} and bash/disable-cpu-irq.sh (8-55) need new ranges here."
+    else
+        echo "OK: CPUs 0-13 are all on NUMA node 0."
+    fi
+    local p; p=$(phys_cores)
+    if (( p != 56 )); then
+        echo "NOTE: bash/disable-cpu-irq.sh hard-codes housekeeping CPUs 8-55 (56 cores);"
+        echo "      this node has ${p} physical cores, so CPUs 56-$((p-1)) get no IRQs (harmless, but not identical)."
+    fi
+}
+
+get_tree() {
+    local from="$1"
+    step "Kernel source -> $SRC"
+    if [[ -f "$SRC/Makefile" ]]; then
+        echo "already present, keeping it"
+    elif [[ -d "$from" ]]; then
+        rsync -a --exclude '*.o' --exclude '*.ko' --exclude '*.cmd' "$from"/ "$SRC"/
+    elif [[ -f "$from" ]]; then
+        mkdir -p "$SRC"
+        # Accept a tarball whose top directory is linux-5.14-rc5/ or that holds the files directly.
+        if tar -tzf "$from" | head -1 | grep -q '^linux-5.14-rc5/'; then
+            tar -xzf "$from" -C "$(dirname "$SRC")"
+        else
+            tar -xzf "$from" -C "$SRC"
+        fi
+    else
+        die "give the Hermit kernel tree: a .tar.gz or a directory (see cloudlab/README.md)"
+    fi
+    [[ -f "$SRC/mm/khugepaged.c" && -f "$SRC/config" ]] || die "$SRC does not look like the Hermit tree (no mm/khugepaged.c or config)"
+    "$REPO/hermit/patches/apply-patches.sh" "$SRC"
+    grep -q hermit_thp_swapin "$SRC/mm/khugepaged.c" || die "THP swap-in patch missing after apply-patches.sh"
+}
+
+# Kernel options for the NICs/disks this node actually uses. The Hermit config comes from
+# rs3labsrv4, where the Mellanox DKMS (OFED) modules provide the Ethernet side of mlx5; here we
+# use the in-tree drivers, so MLX5_CORE_EN must be on or the node has no network after reboot.
+config_kernel() {
+    step "Kernel config in $BUILD"
+    mkdir -p "$BUILD"
+    [[ -f "$BUILD/.config" ]] || cp "$SRC/config" "$BUILD/.config"
+    local sc="$SRC/scripts/config --file $BUILD/.config"
+    $sc --set-str SYSTEM_TRUSTED_KEYS "" --set-str SYSTEM_REVOCATION_KEYS "" \
+        --disable DEBUG_INFO_BTF --disable DEBUG_INFO \
+        --module MLX5_CORE --enable MLX5_CORE_EN --module MLX5_INFINIBAND \
+        --module INFINIBAND --enable INFINIBAND_ADDR_TRANS \
+        --module BLK_DEV_NVME
+    # Every NIC / storage driver the stock CloudLab kernel is using right now.
+    local drv opt
+    for drv in $(for d in /sys/class/net/*/device/driver /sys/block/*/device/driver /sys/block/*/device/device/driver; do
+                     [[ -e "$d" ]] && basename "$(readlink -f "$d")"; done | sort -u); do
+        case "$drv" in
+            mlx5_core) opt="MLX5_CORE" ;;  mlx4_core) opt="MLX4_EN" ;;
+            ice) opt="ICE" ;;  i40e) opt="I40E" ;;  ixgbe) opt="IXGBE" ;;  igb) opt="IGB" ;;
+            bnxt_en) opt="BNXT" ;;  tg3) opt="TIGON3" ;;  nvme) opt="BLK_DEV_NVME" ;;
+            megaraid_sas) opt="MEGARAID_SAS" ;;  ahci) opt="SATA_AHCI" ;;  mpt3sas) opt="SCSI_MPT3SAS" ;;
+            *) echo "NOTE: driver '$drv' in use, not mapped: check CONFIG for it by hand"; continue ;;
+        esac
+        echo "driver $drv -> CONFIG_$opt=m"
+        $sc --module "$opt"
+    done
+    make -C "$SRC" O="$BUILD" olddefconfig >/dev/null
+    local need
+    for need in MLX5_CORE MLX5_CORE_EN MLX5_INFINIBAND INFINIBAND BLK_DEV_NVME TRANSPARENT_HUGEPAGE; do
+        grep -qE "^CONFIG_${need}=(y|m)" "$BUILD/.config" || die "CONFIG_${need} is not enabled after olddefconfig"
+    done
+    echo "config OK"
+}
+
+set_cpu_freq() {
+    # Hermit converts cycles to time with RMGRID_CPU_FREQ (base MHz). rs3labsrv4 value is 2100.
+    local mhz f="$SRC/include/linux/adc_macros.h"
+    mhz=$(lscpu | sed -n 's/.*@ *\([0-9.]*\)GHz.*/\1/p' | head -1 | awk '{printf "%d", $1*1000}')
+    [[ -n "$mhz" && "$mhz" -gt 0 ]] || { echo "WARNING: base frequency not found; RMGRID_CPU_FREQ left as is"; return; }
+    sed -i "s/^#define RMGRID_CPU_FREQ [0-9]*/#define RMGRID_CPU_FREQ ${mhz}/" "$f"
+    grep -n RMGRID_CPU_FREQ "$f"
+}
+
+set_grub() {
+    step "GRUB: boot params, keep stock kernel as the safe default"
+    local params="transparent_hugepage=madvise nosmt nohz_full=${NOHZ_CPUS} irqaffinity=14-$(( $(phys_cores) - 1 )) mitigations=off"
+    # grub.d files are read after /etc/default/grub, so this wins over image defaults; CloudLab's own
+    # console settings in GRUB_CMDLINE_LINUX are kept (we append).
+    sudo mkdir -p /etc/default/grub.d
+    printf 'GRUB_DEFAULT=saved\nGRUB_CMDLINE_LINUX="$GRUB_CMDLINE_LINUX %s"\n' "$params" |
+        sudo tee /etc/default/grub.d/99-hermit.cfg >/dev/null
+    sudo update-grub
+    grep -qF "Ubuntu, with Linux ${KVER}'" /boot/grub/grub.cfg || die "no GRUB entry for ${KVER}"
+    sudo grub-set-default 0                 # power-cycle from the CloudLab page = stock kernel
+    sudo grub-reboot "$GRUB_ENTRY"          # next reboot only = Hermit
+    echo "Boot params: $params"
+}
+
+cmd_kernel() {
+    # No argument: the tree is already in the repo copy (whole THP-project directory brought over).
+    [[ $# -ge 1 || -f "$SRC/Makefile" ]] || die "usage: $0 kernel [hermit-kernel.tar.gz | dir]  (none needed if $SRC exists)"
+    layout
+    get_tree "${1:-}"
+    set_cpu_freq
+    config_kernel
+    step "Build ($(nproc) jobs)"
+    make -C "$SRC" O="$BUILD" -j"$(nproc)" LOCALVERSION=-hermit
+    step "Install"
+    df -h /boot / | sed 1d
+    sudo make -C "$SRC" O="$BUILD" -j"$(nproc)" INSTALL_MOD_STRIP=1 modules_install LOCALVERSION=-hermit
+    sudo make -C "$SRC" O="$BUILD" install LOCALVERSION=-hermit
+    set_grub
+    echo
+    echo "Done. Now: sudo reboot   (comes back in a few minutes)."
+    echo "If it never comes back: on the CloudLab experiment page, node 'host' -> Power cycle."
+    echo "That boots the stock kernel again (Hermit was armed for one boot only)."
+}
+
+build_rswap() {
+    step "rswap-client, BACKEND=RDMA_BLK (in-tree RDMA, no MLNX_OFED)"
+    # The Makefile points at /usr/src/ofa_kernel/default; modpost aborts if its Module.symvers is
+    # missing. An empty stand-in makes it use the kernel's own ib_core/rdma_cm symbols.
+    mkdir -p "$NO_OFA/include"; : > "$NO_OFA/Module.symvers"
+    make -C "$REPO/hermit/remoteswap/client" clean >/dev/null || true
+    make -C "$REPO/hermit/remoteswap/client" BACKEND=RDMA_BLK OFA_DIR="$NO_OFA"
+    ls -l "$REPO/hermit/remoteswap/client/rswap-client.ko"
+    if [[ -f "$REPO/hermit/remoteswap/client/tests/thp_swap_test.c" ]]; then
+        gcc -O2 -o "$REPO/hermit/remoteswap/client/thp_swap_test" "$REPO/hermit/remoteswap/client/tests/thp_swap_test.c" || true
+    fi
+}
+
+cmd_after_boot() {
+    step "Running kernel"
+    uname -r -v
+    [[ "$(uname -r)" == "$KVER" ]] || die "not running ${KVER}: reboot into it first (setup-host.sh kernel arms it)"
+    cat /proc/cmdline
+    sudo grub-set-default "$GRUB_ENTRY"     # it booted, so make it the default from now on
+    sudo dmesg --level=emerg,alert,crit,err | tail -n 20 || true
+    sudo modprobe mlx5_core; sudo modprobe mlx5_ib; sudo modprobe rdma_cm   # separate calls, see memory notes
+    step "RDMA devices"
+    ibv_devices || true
+    ip -br addr | grep 192.168.100 || echo "WARNING: no 192.168.100.x address: the experiment NIC driver is missing"
+    layout
+    build_rswap
+    step "GAPBS + benchmarks"
+    make -C "$REPO/gapbs" -j"$(nproc)"
+    for d in "$REPO"/benchmark/exp*/src; do make -C "$d" || echo "WARNING: build failed in $d"; done
+    step "perf for this kernel (Ubuntu's linux-tools does not cover custom kernels)"
+    if make -C "$SRC/tools/perf" O="$BUILD/perf" WERROR=0 -j"$(nproc)" >/mydata/perf-build.log 2>&1; then
+        sudo install -m755 "$BUILD/perf/perf" /usr/local/bin/perf && echo "perf -> /usr/local/bin/perf"
+    else
+        echo "WARNING: perf build failed, see /mydata/perf-build.log"
+    fi
+    step "Next steps"
+    echo "1. On the memory node:  cloudlab/setup-memory.sh $(nproc)"
+    echo "   ($(nproc) = online CPUs here; rswap-server must get exactly this number or the client crashes.)"
+    echo "2. Here:  sudo bash/setup-all.sh   (edit its last line to DISK_NAME=hermitrdma for the RDMA backend)"
+    echo "3. Prove it works: sudo hermit/remoteswap/client/thp_swap_test -m 64 -r 3   (expect thp_swpin ~32)"
+}
+
+case "${1:-}" in
+    kernel) shift; cmd_kernel "$@" ;;
+    after-boot) cmd_after_boot ;;
+    layout) layout ;;
+    *) sed -n '2,13p' "$0"; exit 1 ;;
+esac
