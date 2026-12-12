@@ -6,6 +6,10 @@
 #   cloudlab/setup-host.sh after-boot
 #       check we booted Hermit, make it the default, build rswap-client (RDMA_BLK),
 #       GAPBS and the exp benchmarks, print what the memory node needs.
+#   cloudlab/setup-host.sh snapshot-prep
+#       before "Create Disk Image": park the kernel build dir + source on the root disk.
+#   cloudlab/setup-host.sh restore
+#       on a node booted from that image: put them back under /mydata, then run after-boot.
 #   cloudlab/setup-host.sh layout
 #       just print the CPU/NUMA layout checks.
 #
@@ -108,7 +112,10 @@ config_kernel() {
 set_cpu_freq() {
     # Hermit converts cycles to time with RMGRID_CPU_FREQ (base MHz). rs3labsrv4 value is 2100.
     local mhz f="$SRC/include/linux/adc_macros.h"
-    mhz=$(lscpu | sed -n 's/.*@ *\([0-9.]*\)GHz.*/\1/p' | head -1 | awk '{printf "%d", $1*1000}')
+    # The kernel measures time with rdtsc, so this must be the TSC rate. Intel model names carry
+    # "@ 2.10GHz"; AMD ones do not, so read what the boot log detected first.
+    mhz=$(dmesg 2>/dev/null | sed -n 's/.*tsc: Detected \([0-9]*\)\.[0-9]* MHz processor.*/\1/p' | head -1)
+    [[ -n "$mhz" ]] || mhz=$(lscpu | sed -n 's/.*@ *\([0-9.]*\)GHz.*/\1/p' | head -1 | awk '{printf "%d", $1*1000}')
     [[ -n "$mhz" && "$mhz" -gt 0 ]] || { echo "WARNING: base frequency not found; RMGRID_CPU_FREQ left as is"; return; }
     sed -i "s/^#define RMGRID_CPU_FREQ [0-9]*/#define RMGRID_CPU_FREQ ${mhz}/" "$f"
     grep -n RMGRID_CPU_FREQ "$f"
@@ -153,9 +160,12 @@ build_rswap() {
     step "rswap-client, BACKEND=RDMA_BLK (in-tree RDMA, no MLNX_OFED)"
     # The Makefile points at /usr/src/ofa_kernel/default; modpost aborts if its Module.symvers is
     # missing. An empty stand-in makes it use the kernel's own ib_core/rdma_cm symbols.
-    mkdir -p "$NO_OFA/include"; : > "$NO_OFA/Module.symvers"
-    make -C "$REPO/hermit/remoteswap/client" clean >/dev/null || true
-    make -C "$REPO/hermit/remoteswap/client" BACKEND=RDMA_BLK OFA_DIR="$NO_OFA"
+    # Create only if missing: the dir may be root-owned from an earlier sudo run.
+    [[ -f "$NO_OFA/Module.symvers" ]] || { mkdir -p "$NO_OFA/include" && : > "$NO_OFA/Module.symvers"; }
+    # cd, not `make -C`: the Makefile builds M=$(PWD), which is the caller's directory under -C.
+    ( cd "$REPO/hermit/remoteswap/client" &&
+      { make clean OFA_DIR="$NO_OFA" >/dev/null || true; } &&
+      make BACKEND=RDMA_BLK OFA_DIR="$NO_OFA" )
     ls -l "$REPO/hermit/remoteswap/client/rswap-client.ko"
     if [[ -f "$REPO/hermit/remoteswap/client/tests/thp_swap_test.c" ]]; then
         gcc -O2 -o "$REPO/hermit/remoteswap/client/thp_swap_test" "$REPO/hermit/remoteswap/client/tests/thp_swap_test.c" || true
@@ -176,10 +186,15 @@ cmd_after_boot() {
     layout
     build_rswap
     step "GAPBS + benchmarks"
-    make -C "$REPO/gapbs" -j"$(nproc)"
+    make -C "$REPO/benchmark/gapbs/suite" -j"$(nproc)"
+    # hugemix shim for run-gapbs-mixed.sh (rebuilt: the committed .so is from another machine)
+    g++ -std=c++11 -O2 -shared -fPIC -o "$REPO/benchmark/gapbs/hugemix/libhugemix.so" \
+        "$REPO/benchmark/gapbs/hugemix/hugemix.cc" -pthread || echo "WARNING: hugemix build failed"
     for d in "$REPO"/benchmark/exp*/src; do make -C "$d" || echo "WARNING: build failed in $d"; done
     step "perf for this kernel (Ubuntu's linux-tools does not cover custom kernels)"
-    if make -C "$SRC/tools/perf" O="$BUILD/perf" WERROR=0 -j"$(nproc)" >/mydata/perf-build.log 2>&1; then
+    if [[ -x /usr/local/bin/perf ]]; then
+        echo "perf already installed ($(/usr/local/bin/perf --version 2>&1 | head -1)), skipping"
+    elif make -C "$SRC/tools/perf" O="$BUILD/perf" WERROR=0 -j"$(nproc)" >/mydata/perf-build.log 2>&1; then
         sudo install -m755 "$BUILD/perf/perf" /usr/local/bin/perf && echo "perf -> /usr/local/bin/perf"
     else
         echo "WARNING: perf build failed, see /mydata/perf-build.log"
@@ -191,9 +206,46 @@ cmd_after_boot() {
     echo "3. Prove it works: sudo hermit/remoteswap/client/thp_swap_test -m 64 -r 3   (expect thp_swpin ~32)"
 }
 
+# A CloudLab disk image keeps only the root disk. /mydata (repo, kernel tree, build dir) is lost, and
+# without the build dir the swap module cannot be rebuilt. So park compressed copies on the root disk.
+SAVE="/opt/hermit-saved"
+
+cmd_snapshot_prep() {
+    step "Before the snapshot: sizes"
+    du -sh "$BUILD" "$SRC" 2>/dev/null
+    df -h / | sed 1d
+    local avail; avail=$(df --output=avail -BG / | tail -1 | tr -dc 0-9)
+    (( avail >= 6 )) || die "only ${avail} GB free on /: need about 6 GB for the saved copies; clean up first"
+    [[ "$(uname -r)" == "$KVER" ]] || die "not running ${KVER}"
+    sudo mkdir -p "$SAVE"; sudo chown "$(id -u):$(id -g)" "$SAVE"
+    step "Saving to $SAVE"
+    tar -C "$(dirname "$BUILD")" -czpf "$SAVE/hermit-build.tar.gz" "$(basename "$BUILD")"
+    tar -C "$REPO" -czpf "$SAVE/linux-5.14-rc5.tar.gz" hermit/linux-5.14-rc5
+    cp -p "$REPO/hermit/remoteswap/client/rswap-client.ko" "$SAVE/" 2>/dev/null || echo "NOTE: no rswap-client.ko to save"
+    ls -lh "$SAVE"; df -h / | sed 1d
+    step "Boot default (must be the Hermit entry, or the restored node boots the stock kernel)"
+    sudo grub-editenv list
+    echo
+    echo "Ready. Create the image from the CloudLab experiment page (node 'host')."
+    echo "Not in the image: /mydata and your home directory."
+}
+
+cmd_restore() {
+    [[ -f "$SAVE/hermit-build.tar.gz" ]] || die "$SAVE/hermit-build.tar.gz missing: this image was not made after snapshot-prep"
+    [[ "$(uname -r)" == "$KVER" ]] || die "not running ${KVER}; check the GRUB default"
+    [[ -f "$REPO/benchmark/gapbs/suite/Makefile" ]] || die "repo not at $REPO (the profile's startup clones it)"
+    step "Restoring kernel source + build dir (tar keeps timestamps, so nothing is rebuilt)"
+    [[ -f "$SRC/Makefile" ]] || tar -C "$REPO" -xzpf "$SAVE/linux-5.14-rc5.tar.gz"
+    [[ -d "$BUILD" ]] || tar -C "$(dirname "$BUILD")" -xzpf "$SAVE/hermit-build.tar.gz"
+    ls -l "/lib/modules/$KVER/build"
+    echo "Now: cloudlab/setup-host.sh after-boot"
+}
+
 case "${1:-}" in
     kernel) shift; cmd_kernel "$@" ;;
     after-boot) cmd_after_boot ;;
+    snapshot-prep) cmd_snapshot_prep ;;
+    restore) cmd_restore ;;
     layout) layout ;;
-    *) sed -n '2,13p' "$0"; exit 1 ;;
+    *) sed -n '2,/^# Run from/p' "$0"; exit 1 ;;
 esac

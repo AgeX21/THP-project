@@ -114,8 +114,35 @@ sudo bash/setup-all.sh               # change its last line to DISK_NAME=hermitr
 sudo hermit/remoteswap/client/thp_swap_test -m 64 -r 3   # expect thp_swpout≈32, thp_swpin≈32, 0 fallbacks
 ```
 
-Then the usual benchmarks (`bash/run-gapbs.sh`, `benchmark/exp*/harness/…`). Copy `results/` off
+Then the usual benchmarks (`benchmark/gapbs/harness/run-gapbs.sh`, `benchmark/exp*/harness/…`). Copy `results/` off
 before the experiment expires.
+
+## Saving the setup as a disk image
+
+An image keeps the **root disk only**: Hermit kernel, GRUB default, packages, `perf`. It does **not**
+keep `/mydata` (repo, kernel source, build dir) or your home directory. Without the build dir the swap
+module cannot be rebuilt, so park compressed copies on the root disk first.
+
+1. On the host, with everything working:
+   ```bash
+   cd /mydata/THP-project && cloudlab/setup-host.sh snapshot-prep
+   ```
+   It saves `/opt/hermit-saved/{hermit-build,linux-5.14-rc5}.tar.gz` (about a few GB: it refuses if under
+   6 GB are free) and prints the GRUB default, which must be the `5.14.0-rc5-hermit` entry.
+2. CloudLab experiment page → node `host` → menu → *Create Disk Image*. Name it, and pick the
+   whole-disk option if offered (the kernel and GRUB changed). The node reboots while it is saved, and
+   it can take 10-30 min. Wait for the email / "image ready" status.
+3. Next time, instantiate with the profile parameter *Compute node image override* set to the image URN
+   (CloudLab → *Manage Images*). Keep the **same hardware type**: the kernel only has the drivers of
+   this node's NIC and disks.
+4. On the new host, after the startup clones the repo:
+   ```bash
+   cd /mydata/THP-project && cloudlab/setup-host.sh restore && cloudlab/setup-host.sh after-boot
+   ```
+   `restore` unpacks the saved source and build dir (timestamps are kept, so nothing is rebuilt);
+   `after-boot` rebuilds only the swap module, GAPBS and the benchmarks (a few minutes; `perf` is skipped).
+5. Memory node: no image needed. `cloudlab/setup-memory.sh <cpus>` builds the server in seconds.
+6. After a kernel or module change, run `snapshot-prep` again and make a new image.
 
 ## Known differences from rs3labsrv4
 
