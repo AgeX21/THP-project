@@ -36,7 +36,12 @@ def parse_args():
     )
     parser.add_argument(
         "--column",
-        choices=["tlb_ipis", "tlb_flush_events", "dtlb_load_walks", "dtlb_store_walks"],
+        choices=["tlb_ipis", "tlb_flush_events", "dtlb_load_walks", "dtlb_store_walks",
+                 "dtlb_walks", "dtlb_walks_4k", "dtlb_walks_2m",
+                 "rdma_tx_bytes", "rdma_rx_bytes", "rdma_avg_tx_gbps", "rdma_avg_rx_gbps",
+                 "rdma_peak_tx_gbps", "rdma_peak_rx_gbps", "est_swap_bytes", "est_avg_gbps",
+                 "reclaim_sec", "reclaim_rdma_tx_bytes", "reclaim_rdma_rx_bytes",
+                 "reclaim_peak_tx_gbps", "reclaim_est_swap_bytes"],
         default="tlb_ipis",
         help="Summary column to plot (default: tlb_ipis = shootdown IPIs from /proc/interrupts)",
     )
@@ -94,7 +99,7 @@ def load_and_process_summary(file_path, column="tlb_ipis", per_trial=False):
             values.append(np.nan)
             continue
         v = pd.to_numeric(row[column], errors="coerce")
-        if per_trial and pd.notna(v):
+        if per_trial and pd.notna(v) and not column.endswith("_gbps"):  # rates are not per-run totals
             n = pd.to_numeric(row[trial_cols], errors="coerce").notna().sum()
             v = v / n if n > 0 else np.nan
         values.append(v)
@@ -194,8 +199,25 @@ def main():
         "tlb_flush_events": "TLB Flush Events (tlb:tlb_flush)",
         "dtlb_load_walks": "dTLB Load Page Walks",
         "dtlb_store_walks": "dTLB Store Page Walks",
+        "dtlb_walks": "dTLB Page Walks (Intel: load+store, AMD: L2 DTLB misses)",
+        "dtlb_walks_4k": "dTLB Page Walks, 4K pages (AMD)",
+        "dtlb_walks_2m": "dTLB Page Walks, 2M pages (AMD)",
+        "rdma_tx_bytes": "RDMA Bytes Sent (swap-out)",
+        "rdma_rx_bytes": "RDMA Bytes Received (swap-in)",
+        "rdma_avg_tx_gbps": "Avg RDMA TX (Gb/s)",
+        "rdma_avg_rx_gbps": "Avg RDMA RX (Gb/s)",
+        "rdma_peak_tx_gbps": "Peak RDMA TX (Gb/s)",
+        "rdma_peak_rx_gbps": "Peak RDMA RX (Gb/s)",
+        "est_swap_bytes": "Estimated Swap Bytes (pswpin+pswpout)",
+        "est_avg_gbps": "Estimated Avg Swap Traffic (Gb/s)",
+        "reclaim_sec": "Reclaim Time (s)",
+        "reclaim_rdma_tx_bytes": "RDMA Bytes Sent during Reclaim",
+        "reclaim_rdma_rx_bytes": "RDMA Bytes Received during Reclaim",
+        "reclaim_peak_tx_gbps": "Peak RDMA TX during Reclaim (Gb/s)",
+        "reclaim_est_swap_bytes": "Estimated Swap Bytes during Reclaim",
     }
-    ylabel = ylabels[args.column] + (" per Trial" if args.per_trial else " per Run")
+    is_rate = args.column.endswith("_gbps")
+    ylabel = ylabels[args.column] + ("" if is_rate else (" per Trial" if args.per_trial else " per Run"))
     plt.ylabel(ylabel, fontsize=12, labelpad=10)
     if args.log_y:
         plt.yscale("log")

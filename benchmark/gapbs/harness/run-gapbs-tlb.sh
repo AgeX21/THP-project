@@ -1,7 +1,13 @@
 #!/bin/bash
 # Same as run-gapbs.sh, plus TLB shootdown counters for every memory limit.
 #
-#   sudo benchmark/gapbs/harness/run-gapbs-tlb.sh <bfs|pr> <always|never|madvise>
+#   sudo benchmark/gapbs/harness/run-gapbs-tlb.sh <bfs|pr> <always|never|madvise> [threads]
+#
+# threads (default 8) = OMP_NUM_THREADS, one thread per CPU, pinned to CPUs 0..threads-1
+# (override the CPU list with CPUSET=...). Those CPUs must be in the hermit cgroup's
+# cpuset (bash/setup-cgroup.sh sets 0-7): the kernel silently intersects the taskset
+# mask with the cgroup's CPUs, so more threads would be squeezed onto fewer CPUs.
+# The script refuses to run in that case.
 #
 # Reclaim between runs (force swap-out before each limit):
 #   default: on for bfs, off for pr.  Override with RECLAIM=1 or RECLAIM=0.
@@ -10,13 +16,34 @@
 #   - /proc/interrupts "TLB:" row delta (shootdown IPIs received), always on.
 #   - perf stat (counting mode, system-wide): tlb:tlb_flush + dTLB page walks.
 #     Disable with PERF=0 (only /proc/interrupts is then collected).
+#     Page-walk events depend on the CPU vendor (auto-detected, override with PERF_EVENTS):
+#       Intel: dtlb_{load,store}_misses.walk_completed (completed walks, load/store split)
+#       AMD:   raw event 0x45 LsL1DTlbMiss, umask 0xF0 = L1+L2 DTLB miss, i.e. a page walk
+#              was requested (also counts speculative ones; no load/store split). 0x10 and
+#              0x40 split it into walks for 4K and 2M pages. Zen 1-4 encoding.
+#     dtlb_walks = load+store (Intel) or all L2 DTLB misses (AMD): use it to compare vendors.
+#     The shootdown counters (/proc/interrupts TLB row, tlb:tlb_flush) are vendor neutral
+#     (kernel 5.14 has no AMD INVLPGB broadcast flush, so every remote flush is an IPI).
 #
-# Output: benchmark/gapbs/results/<kernel>/<thp>_tlb_<timestamp>/ (summary.csv, perf CSVs, logs,
+# RDMA traffic, measured over the same window:
+#   - Link counters: /sys/class/infiniband/<dev>/ports/<p>/counters/port_{xmit,rcv}_data
+#     (x4 = bytes). On mlx5 RoCE these are the NIC's RoCE vport octet counters, i.e. only
+#     RDMA traffic, headers included. tx = swap-out (RDMA WRITE), rx = swap-in (READ).
+#     Port: the one whose netdev routes to MEM_SERVER_IP (default 192.168.100.5), else all
+#     ACTIVE ports; force with RDMA_DEV=mlx5_0 [RDMA_PORT=1].
+#     Sampled every RDMA_SAMPLE_S (default 0.1 s) on CPUs outside the benchmark set, for
+#     peak bandwidth (rdma_<run>.csv); RDMA_SAMPLE_S=0 keeps only the run totals.
+#   - Estimate: (pswpin + pswpout) * 4 KiB from /proc/vmstat (THP counted as 512 pages),
+#     always recorded; rdma_source says "estimate" when no link counter is readable.
+#   - reclaim_* columns: the same, measured over the reclaim step before each run (forced
+#     swap-out with RECLAIM=1, plus the swap-out caused by lowering memory.max).
+#
+# Output: benchmark/gapbs/results/<kernel>/<thp>_tlb_t<threads>_<timestamp>/ (summary.csv, perf CSVs, logs,
 # flags.txt). Plot with benchmark/gapbs/analysis/tlb-graph.py.
 set -euo pipefail
 
 usage() {
-    echo "Usage: sudo $0 <bfs|pr> <always|never|madvise>"
+    echo "Usage: sudo $0 <bfs|pr> <always|never|madvise> [threads (default 8)]"
     exit 1
 }
 
@@ -31,6 +58,13 @@ fi
 THP_MODE="$2"
 if [[ "$THP_MODE" != "always" && "$THP_MODE" != "never" && "$THP_MODE" != "madvise" ]]; then
     echo "ERROR: Invalid THP mode '$THP_MODE'. Choose from: always, never, madvise."
+    exit 1
+fi
+
+THREADS="${3:-8}"
+NCPU=$(nproc --all)
+if ! [[ "$THREADS" =~ ^[1-9][0-9]*$ ]] || (( THREADS > NCPU )); then
+    echo "ERROR: Invalid thread count '$THREADS'. Choose 1..${NCPU}."
     exit 1
 fi
 
@@ -50,8 +84,7 @@ CGROUP="/sys/fs/cgroup/hermit"
 BIN="${GAPBS_DIR}/suite/${KERNEL}"
 HERMIT="${REPO_ROOT}/hermit"
 
-THREADS=8
-CPUSET="0-7"
+CPUSET="${CPUSET:-0-$(( THREADS - 1 ))}"
 SCALE=25
 NUM_TRIALS=16
 
@@ -66,9 +99,29 @@ BUILD_TIMEOUT="${BUILD_TIMEOUT:-1800}"
 RUN_TIMEOUT="${RUN_TIMEOUT:-3600}"
 
 PERF="${PERF:-1}"
-PERF_EVENTS="tlb:tlb_flush,dtlb_load_misses.walk_completed,dtlb_store_misses.walk_completed"
+CPU_VENDOR="$(awk -F': *' '/^vendor_id/ {print $2; exit}' /proc/cpuinfo)"
+case "$CPU_VENDOR" in
+    AuthenticAMD)
+        DEFAULT_PERF_EVENTS="tlb:tlb_flush,cpu/event=0x45,umask=0xf0,name=dtlb_walks/,cpu/event=0x45,umask=0x10,name=dtlb_walks_4k/,cpu/event=0x45,umask=0x40,name=dtlb_walks_2m/" ;;
+    *)
+        DEFAULT_PERF_EVENTS="tlb:tlb_flush,dtlb_load_misses.walk_completed,dtlb_store_misses.walk_completed" ;;
+esac
+PERF_EVENTS="${PERF_EVENTS:-$DEFAULT_PERF_EVENTS}"
 
-RESULTS_DIR="${GAPBS_DIR}/results/${KERNEL}/${THP_MODE}_tlb_$(date +%Y%m%d_%H%M%S)"
+# RDMA bandwidth measurement
+MEM_SERVER_IP="${MEM_SERVER_IP:-192.168.100.5}"
+RDMA_DEV="${RDMA_DEV:-}"
+RDMA_PORT="${RDMA_PORT:-1}"
+RDMA_SAMPLE_S="${RDMA_SAMPLE_S:-0.1}"
+
+# "0-3,6" -> one CPU number per line
+expand_cpus() {
+    tr ',' '\n' <<<"$1" | awk -F- 'NF == 2 { for (i = $1; i <= $2; i++) print i; next } $1 != "" { print $1 }'
+}
+# CPUs for the sampler: every CPU not in CPUSET (empty if the benchmark uses them all)
+HELPER_CPUS="${HELPER_CPUS:-$(comm -23 <(seq 0 $(( NCPU - 1 )) | sort) <(expand_cpus "$CPUSET" | sort) | sort -n | paste -sd,)}"
+
+RESULTS_DIR="${GAPBS_DIR}/results/${KERNEL}/${THP_MODE}_tlb_t${THREADS}_$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$RESULTS_DIR"
 
 # ------------------------------------------------------------
@@ -158,6 +211,108 @@ perf_value() {
         END { if (!found) print "NaN" }' "$file"
 }
 
+# --- RDMA counters ---------------------------------------------------------
+
+RDMA_PORTS=()        # sysfs port dirs, e.g. /sys/class/infiniband/mlx5_0/ports/1
+RDMA_SOURCE="estimate"
+
+discover_rdma_ports() {
+    local p nd=""
+    if [[ -n "$RDMA_DEV" ]]; then
+        RDMA_PORTS=("/sys/class/infiniband/$RDMA_DEV/ports/$RDMA_PORT")
+    else
+        # RoCE: the port whose netdev carries the route to the memory server
+        nd=$(ip -o route get "$MEM_SERVER_IP" 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p')
+        if [[ -n "$nd" ]]; then
+            for p in /sys/class/infiniband/*/ports/*; do
+                [[ "$(cat "$p/gid_attrs/ndevs/0" 2>/dev/null)" == "$nd" ]] && RDMA_PORTS+=("$p")
+            done
+        fi
+        # InfiniBand link layer, or no route: every ACTIVE port
+        if [[ ${#RDMA_PORTS[@]} -eq 0 ]]; then
+            for p in /sys/class/infiniband/*/ports/*; do
+                grep -q ACTIVE "$p/state" 2>/dev/null && RDMA_PORTS+=("$p")
+            done
+        fi
+    fi
+    local ok=()
+    for p in ${RDMA_PORTS[@]+"${RDMA_PORTS[@]}"}; do
+        if [[ -r "$p/counters/port_xmit_data" && -r "$p/counters/port_rcv_data" ]] \
+            && read -r _ 2>/dev/null < "$p/counters/port_xmit_data"; then
+            ok+=("$p")
+        else
+            echo "WARNING: RDMA counters not readable in $p" >&2
+        fi
+    done
+    RDMA_PORTS=(${ok[@]+"${ok[@]}"})
+    if [[ ${#RDMA_PORTS[@]} -gt 0 ]]; then
+        RDMA_SOURCE="link"
+        echo "RDMA link counters: ${RDMA_PORTS[*]} (netdev to $MEM_SERVER_IP: ${nd:-n/a})"
+    else
+        echo "WARNING: no readable RDMA port counters: RDMA traffic will only be estimated from /proc/vmstat"
+    fi
+}
+
+# Prints "tx_bytes,rx_bytes" summed over RDMA_PORTS (counters are in 4-byte words).
+read_rdma_bytes() {
+    local p tx=0 rx=0 v
+    for p in ${RDMA_PORTS[@]+"${RDMA_PORTS[@]}"}; do
+        read -r v < "$p/counters/port_xmit_data"; tx=$((tx + v))
+        read -r v < "$p/counters/port_rcv_data";  rx=$((rx + v))
+    done
+    echo "$((tx * 4)),$((rx * 4))"
+}
+
+RDMA_SAMPLER_PID=""
+
+rdma_sampler_loop() {
+    local out="$1"
+    echo "t_s,tx_bytes,rx_bytes" > "$out"
+    while :; do
+        echo "${EPOCHREALTIME/[^0-9]/.},$(read_rdma_bytes)" >> "$out"   # "." even in a "," locale
+        sleep "$RDMA_SAMPLE_S"
+    done
+}
+
+start_rdma_sampler() {
+    [[ "$RDMA_SOURCE" == "link" && "$RDMA_SAMPLE_S" != "0" ]] || return 0
+    rdma_sampler_loop "$1" &
+    RDMA_SAMPLER_PID=$!
+    [[ -n "$HELPER_CPUS" ]] || return 0   # no free CPU: warned at startup
+    taskset -pc "$HELPER_CPUS" "$RDMA_SAMPLER_PID" >/dev/null 2>&1 \
+        || echo "WARNING: could not pin the RDMA sampler to CPUs $HELPER_CPUS" >&2
+}
+
+stop_rdma_sampler() {
+    [[ -n "$RDMA_SAMPLER_PID" ]] || return 0
+    kill "$RDMA_SAMPLER_PID" 2>/dev/null || true
+    wait "$RDMA_SAMPLER_PID" 2>/dev/null || true
+    RDMA_SAMPLER_PID=""
+}
+
+# Peak tx / rx bandwidth (Gb/s) between consecutive samples: prints "tx,rx".
+rdma_peaks() {
+    local f="$1"
+    [[ -s "$f" ]] || { echo "NaN,NaN"; return; }
+    awk -F, 'NR > 2 { dt = $1 - t; if (dt > 0) {
+                 a = ($2 - tx) * 8 / dt / 1e9; b = ($3 - rx) * 8 / dt / 1e9
+                 if (a > mt) mt = a; if (b > mr) mr = b; n++ } }
+             NR > 1 { t = $1; tx = $2; rx = $3 }
+             END { if (n) printf "%.3f,%.3f\n", mt, mr; else print "NaN,NaN" }' "$f"
+}
+
+# --- swap counters (for the estimate) --------------------------------------
+
+VMSTAT_KEYS="pswpin pswpout thp_swpin thp_swpin_fallback thp_swpout thp_swpout_fallback"
+
+# Prints the VMSTAT_KEYS values, space separated, in that order.
+read_vmstat_swap() {
+    awk -v keys="$VMSTAT_KEYS" '
+        BEGIN { n = split(keys, k, " ") }
+        { v[$1] = $2 }
+        END { for (i = 1; i <= n; i++) printf "%s%s", (k[i] in v ? v[k[i]] : 0), (i < n ? " " : "\n") }' /proc/vmstat
+}
+
 # ------------------------------------------------------------
 # System Pre-checks
 # ------------------------------------------------------------
@@ -177,7 +332,33 @@ if [[ "$PERF" == "1" ]]; then
     command -v perf >/dev/null || die "perf not found (or run with PERF=0)"
     [[ -r /sys/kernel/tracing/events/tlb/tlb_flush/id || -r /sys/kernel/debug/tracing/events/tlb/tlb_flush/id ]] \
         || die "tlb:tlb_flush tracepoint not readable (need root/tracefs, or run with PERF=0)"
+    # Fail now, not after the graph build, if this CPU/kernel rejects an event.
+    PERF_TEST="$(perf stat -a -x, -e "$PERF_EVENTS" -- sleep 0.2 2>&1 >/dev/null)" \
+        || die "perf stat rejected the events ($CPU_VENDOR): $PERF_TEST"
+    if grep -q '<not supported>' <<<"$PERF_TEST"; then
+        die "perf event not supported on this CPU ($CPU_VENDOR), set PERF_EVENTS or PERF=0:
+$PERF_TEST"
+    fi
 fi
+
+# Benchmark CPUs: taskset is silently intersected with the cgroup's cpuset, so
+# CPUs outside it would leave several OpenMP threads sharing one CPU.
+CG_CPUS_FILE="$CGROUP/cpuset.cpus.effective"
+[[ -r "$CG_CPUS_FILE" ]] || CG_CPUS_FILE="/sys/fs/cgroup/cpuset.cpus.effective"
+if [[ -r "$CG_CPUS_FILE" ]]; then
+    MISSING_CPUS="$(comm -23 <(expand_cpus "$CPUSET" | sort) <(expand_cpus "$(cat "$CG_CPUS_FILE")" | sort) | sort -n | paste -sd,)"
+    [[ -z "$MISSING_CPUS" ]] || die "CPUs $MISSING_CPUS of CPUSET=$CPUSET are not in $CG_CPUS_FILE ($(cat "$CG_CPUS_FILE")).
+       Widen the cgroup first, e.g. echo $CPUSET > $CGROUP/cpuset.cpus (see bash/setup-cgroup.sh)."
+else
+    echo "WARNING: cannot read the cgroup's cpuset, not checking CPUSET=$CPUSET against it"
+fi
+NSET=$(expand_cpus "$CPUSET" | wc -l)
+(( NSET >= THREADS )) || echo "WARNING: $THREADS threads on $NSET CPUs (CPUSET=$CPUSET): threads will share CPUs"
+[[ -n "$HELPER_CPUS" ]] || echo "WARNING: the benchmark uses every CPU: RDMA sampler and perf will run on benchmark CPUs"
+echo "Threads: $THREADS on CPUs $CPUSET | helper CPUs: ${HELPER_CPUS:-none}"
+
+echo "CPU vendor: $CPU_VENDOR | perf events: $([[ "$PERF" == "1" ]] && echo "$PERF_EVENTS" || echo off)"
+discover_rdma_ports
 
 # ------------------------------------------------------------
 # Apply THP Setting (Set once at startup, never touched again)
@@ -189,6 +370,12 @@ echo "Configured THP mode: $ACTUAL_THP"
 
 # Record the machine state so each result set says how it was produced
 "$REPO_ROOT/bash/print-state.sh" | tee "$RESULTS_DIR/flags.txt"
+{
+    printf '%-20s %s\n' "cpu_vendor:" "$CPU_VENDOR ($(awk -F': *' '/^model name/ {print $2; exit}' /proc/cpuinfo))"
+    printf '%-20s %s\n' "perf_events:" "$([[ "$PERF" == "1" ]] && echo "$PERF_EVENTS" || echo off)"
+    printf '%-20s %s\n' "rdma_counters:" "${RDMA_PORTS[*]:-none (estimate only)}"
+    printf '%-20s %s\n' "threads:" "$THREADS on CPUs $CPUSET (helper CPUs: ${HELPER_CPUS:-none})"
+} | tee -a "$RESULTS_DIR/flags.txt"
 give_back "$(dirname "$RESULTS_DIR")"
 
 # ------------------------------------------------------------
@@ -202,6 +389,9 @@ mkfifo "$FIFO_IN" "$FIFO_OUT"
 cleanup() {
     give_back "$(dirname "$RESULTS_DIR")" || true
     echo "Cleaning up processes and FIFOs..."
+    if [[ -n "${RDMA_SAMPLER_PID:-}" ]]; then
+        kill "$RDMA_SAMPLER_PID" 2>/dev/null || true
+    fi
     if [[ -n "${PERF_PID:-}" ]]; then
         kill -9 "$PERF_PID" 2>/dev/null || true
         pkill -P "$PERF_PID" 2>/dev/null || true
@@ -227,6 +417,10 @@ for ((t = 1; t <= NUM_TRIALS; t++)); do
     CSV_HEADER="${CSV_HEADER},trial_${t}"
 done
 CSV_HEADER="${CSV_HEADER},tlb_ipis,tlb_flush_events,dtlb_load_walks,dtlb_store_walks"
+CSV_HEADER="${CSV_HEADER},cpu_vendor,dtlb_walks,dtlb_walks_4k,dtlb_walks_2m"
+CSV_HEADER="${CSV_HEADER},rdma_source,rdma_tx_bytes,rdma_rx_bytes,rdma_avg_tx_gbps,rdma_avg_rx_gbps,rdma_peak_tx_gbps,rdma_peak_rx_gbps"
+CSV_HEADER="${CSV_HEADER},pswpin,pswpout,thp_swpin,thp_swpin_fallback,thp_swpout,thp_swpout_fallback,est_swap_bytes,est_avg_gbps"
+CSV_HEADER="${CSV_HEADER},reclaim_sec,reclaim_rdma_tx_bytes,reclaim_rdma_rx_bytes,reclaim_peak_tx_gbps,reclaim_est_swap_bytes"
 echo "$CSV_HEADER" > "$SUMMARY_CSV"
 
 # ------------------------------------------------------------
@@ -337,7 +531,29 @@ for PCT in "${PERCENTAGES[@]}"; do
     } | tee "$RUN_LOG"
 
     # 1. Reset / Prepare Run
+    # Reclaim window: forced swap-out (RECLAIM=1) plus the swap-out that lowering
+    # memory.max itself triggers. Measured apart from the run.
+    RECLAIM_SAMPLES="$RESULTS_DIR/rdma_reclaim_${RUN_NUMBER}_${PCT}pct.csv"
+    read -ra RVM_BEFORE <<<"$(read_vmstat_swap)"
+    RRDMA_BEFORE="$(read_rdma_bytes)"
+    RSTART_NS=$(date +%s%N)
+    start_rdma_sampler "$RECLAIM_SAMPLES"
     prepare_and_reclaim "$LIMIT_BYTES" | tee -a "$RUN_LOG"
+    stop_rdma_sampler
+    RECLAIM_SEC=$(awk -v n="$(( $(date +%s%N) - RSTART_NS ))" 'BEGIN { printf "%.3f", n / 1e9 }')
+    RRDMA_AFTER="$(read_rdma_bytes)"
+    read -ra RVM_AFTER <<<"$(read_vmstat_swap)"
+    # VMSTAT_KEYS order: pswpin pswpout ...
+    R_EST_BYTES=$(( (RVM_AFTER[0] - RVM_BEFORE[0] + RVM_AFTER[1] - RVM_BEFORE[1]) * 4096 ))
+    if [[ "$RDMA_SOURCE" == "link" ]]; then
+        R_TX=$(( ${RRDMA_AFTER%,*} - ${RRDMA_BEFORE%,*} ))
+        R_RX=$(( ${RRDMA_AFTER#*,} - ${RRDMA_BEFORE#*,} ))
+        IFS=, read -r R_PEAK_TX _ < <(rdma_peaks "$RECLAIM_SAMPLES")
+    else
+        R_TX="NaN"; R_RX="NaN"; R_PEAK_TX="NaN"
+    fi
+    echo "Reclaim: ${RECLAIM_SEC} s | RDMA ($RDMA_SOURCE) tx=${R_TX} B rx=${R_RX} B peak tx=${R_PEAK_TX} Gb/s | est swap ${R_EST_BYTES} B" \
+        | tee -a "$RUN_LOG"
 
     echo "Resetting Hermit stats..." | tee -a "$RUN_LOG"
     reset_hermit_stats
@@ -348,7 +564,11 @@ for PCT in "${PERCENTAGES[@]}"; do
     # 2. Trigger run
     echo "Sending newline to trigger ${KERNEL_UC} execution..."
     PERF_CSV="$RESULTS_DIR/perf_run_${RUN_NUMBER}_${PCT}pct.csv"
+    RDMA_SAMPLES="$RESULTS_DIR/rdma_run_${RUN_NUMBER}_${PCT}pct.csv"
     mapfile -t TLB_BEFORE < <(read_tlb_ipis)
+    read -ra VM_BEFORE <<<"$(read_vmstat_swap)"
+    RDMA_BEFORE="$(read_rdma_bytes)"
+    start_rdma_sampler "$RDMA_SAMPLES"
     start_perf "$PERF_CSV"
     START_NS=$(date +%s%N)
     echo "" >&3
@@ -381,7 +601,10 @@ for PCT in "${PERCENTAGES[@]}"; do
 
     END_NS=$(date +%s%N)
     mapfile -t TLB_AFTER < <(read_tlb_ipis)
+    RDMA_AFTER="$(read_rdma_bytes)"
+    read -ra VM_AFTER <<<"$(read_vmstat_swap)"
     stop_perf
+    stop_rdma_sampler
 
     TLB_TOTAL=0
     TLB_PER_CPU=""
@@ -392,18 +615,57 @@ for PCT in "${PERCENTAGES[@]}"; do
     done
 
     TLB_FLUSH="NaN"; DTLB_LD="NaN"; DTLB_ST="NaN"
+    DTLB_ALL="NaN"; DTLB_4K="NaN"; DTLB_2M="NaN"
     if [[ "$PERF" == "1" && -s "$PERF_CSV" ]]; then
         TLB_FLUSH=$(perf_value "$PERF_CSV" "tlb:tlb_flush")
-        DTLB_LD=$(perf_value "$PERF_CSV" "dtlb_load_misses.walk_completed")
-        DTLB_ST=$(perf_value "$PERF_CSV" "dtlb_store_misses.walk_completed")
+        if [[ "$CPU_VENDOR" == "AuthenticAMD" ]]; then
+            DTLB_ALL=$(perf_value "$PERF_CSV" "dtlb_walks")
+            DTLB_4K=$(perf_value "$PERF_CSV" "dtlb_walks_4k")
+            DTLB_2M=$(perf_value "$PERF_CSV" "dtlb_walks_2m")
+        else
+            DTLB_LD=$(perf_value "$PERF_CSV" "dtlb_load_misses.walk_completed")
+            DTLB_ST=$(perf_value "$PERF_CSV" "dtlb_store_misses.walk_completed")
+            DTLB_ALL=$(awk -v a="$DTLB_LD" -v b="$DTLB_ST" \
+                'BEGIN { if (a ~ /^[0-9]+$/ && b ~ /^[0-9]+$/) printf "%.0f\n", a + b; else print "NaN" }')
+        fi
     fi
     {
         echo "TLB shootdown IPIs (/proc/interrupts): total=$TLB_TOTAL per-cpu=[ ${TLB_PER_CPU}]"
-        echo "perf: tlb_flush=$TLB_FLUSH dtlb_load_walks=$DTLB_LD dtlb_store_walks=$DTLB_ST"
+        echo "perf: tlb_flush=$TLB_FLUSH dtlb_walks=$DTLB_ALL (load=$DTLB_LD store=$DTLB_ST 4k=$DTLB_4K 2m=$DTLB_2M)"
     } | tee -a "$RUN_LOG"
 
     ELAPSED_NS=$((END_NS - START_NS))
     ELAPSED_SEC=$(awk "BEGIN {printf \"%.6f\", $ELAPSED_NS / 1000000000}")
+
+    # RDMA traffic over the run window
+    VM_DELTA=()
+    for ((k = 0; k < ${#VM_AFTER[@]}; k++)); do
+        VM_DELTA+=($(( VM_AFTER[k] - ${VM_BEFORE[k]:-0} )))
+    done
+    # VMSTAT_KEYS order: pswpin pswpout ...; both count 4 KiB pages (a THP adds 512)
+    EST_BYTES=$(( (VM_DELTA[0] + VM_DELTA[1]) * 4096 ))
+    EST_GBPS=$(awk -v b="$EST_BYTES" -v t="$ELAPSED_SEC" 'BEGIN { printf "%.3f", (t > 0 ? b * 8 / t / 1e9 : 0) }')
+    if [[ "$RDMA_SOURCE" == "link" ]]; then
+        RDMA_TX=$(( ${RDMA_AFTER%,*} - ${RDMA_BEFORE%,*} ))
+        RDMA_RX=$(( ${RDMA_AFTER#*,} - ${RDMA_BEFORE#*,} ))
+        read -r RDMA_AVG_TX RDMA_AVG_RX < <(awk -v a="$RDMA_TX" -v b="$RDMA_RX" -v t="$ELAPSED_SEC" \
+            'BEGIN { if (t > 0) printf "%.3f %.3f\n", a * 8 / t / 1e9, b * 8 / t / 1e9; else print "NaN NaN" }')
+        IFS=, read -r RDMA_PEAK_TX RDMA_PEAK_RX < <(rdma_peaks "$RDMA_SAMPLES")
+    else
+        RDMA_TX="NaN"; RDMA_RX="NaN"; RDMA_AVG_TX="NaN"; RDMA_AVG_RX="NaN"
+        RDMA_PEAK_TX="NaN"; RDMA_PEAK_RX="NaN"
+    fi
+    {
+        echo "RDMA ($RDMA_SOURCE): tx=${RDMA_TX} B rx=${RDMA_RX} B | avg tx=${RDMA_AVG_TX} rx=${RDMA_AVG_RX} Gb/s | peak tx=${RDMA_PEAK_TX} rx=${RDMA_PEAK_RX} Gb/s"
+        echo "vmstat delta ($VMSTAT_KEYS): ${VM_DELTA[*]}"
+        echo "estimated swap traffic (pswpin+pswpout)*4KiB: ${EST_BYTES} B (${EST_GBPS} Gb/s avg)"
+        # (RDMA_TX is "NaN" without link counters: only do arithmetic on it inside this branch)
+        if [[ "$RDMA_SOURCE" == "link" ]] && (( EST_BYTES > 64 * 1024 * 1024 )); then
+            if (( RDMA_TX + RDMA_RX < EST_BYTES / 10 )); then
+                echo "WARNING: link counters saw <10% of the swap traffic: wrong port, or swap is not on RDMA (DRAM_BLK?)"
+            fi
+        fi
+    } | tee -a "$RUN_LOG"
 
     # Check if process died unexpectedly
     if ! kill -0 "$BIN_PID" 2>/dev/null && [[ $RUN_NUMBER -lt $NUM_REPEATS ]]; then
@@ -429,6 +691,10 @@ for PCT in "${PERCENTAGES[@]}"; do
         CSV_ROW="${CSV_ROW},${TIME_VAL}"
     done
     CSV_ROW="${CSV_ROW},${TLB_TOTAL},${TLB_FLUSH},${DTLB_LD},${DTLB_ST}"
+    CSV_ROW="${CSV_ROW},${CPU_VENDOR},${DTLB_ALL},${DTLB_4K},${DTLB_2M}"
+    CSV_ROW="${CSV_ROW},${RDMA_SOURCE},${RDMA_TX},${RDMA_RX},${RDMA_AVG_TX},${RDMA_AVG_RX},${RDMA_PEAK_TX},${RDMA_PEAK_RX}"
+    CSV_ROW="${CSV_ROW},$(IFS=,; echo "${VM_DELTA[*]}"),${EST_BYTES},${EST_GBPS}"
+    CSV_ROW="${CSV_ROW},${RECLAIM_SEC},${R_TX},${R_RX},${R_PEAK_TX},${R_EST_BYTES}"
     echo "$CSV_ROW" >> "$SUMMARY_CSV"
 
     echo "Completed Run $RUN_NUMBER (${PCT}%). Recorded ${#TRIAL_TIMES[@]} trials."
