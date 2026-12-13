@@ -29,11 +29,14 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 step() { echo; echo "=== $* ==="; }
 
 phys_cores() { lscpu -p=CORE,SOCKET | grep -v '^#' | sort -u | wc -l; }
+# Online CPUs = what rswap-server must be given. NOT `nproc`: that is the calling shell's allowed set,
+# which shrinks to 16 once the 'hermit' cgroup partition takes CPUs 0-7 away from the rest.
+online_cpus() { lscpu -p=CPU -b | grep -vc '^#'; }
 
 layout() {
     step "CPU / NUMA layout"
     lscpu | grep -E 'Model name|Socket|Core\(s\) per|Thread\(s\) per|NUMA node[0-9]* CPU'
-    echo "physical cores: $(phys_cores), online CPUs: $(nproc)"
+    echo "physical cores: $(phys_cores), online CPUs: $(online_cpus)"
     # The harness pins benchmarks to CPUs 0-7 + NUMA node 0 and keeps nohz_full on 0-13.
     # Some machines number CPUs alternately across sockets (0,2,4.. on node 0); then those ranges are wrong.
     local bad
@@ -123,7 +126,7 @@ set_cpu_freq() {
 
 set_grub() {
     step "GRUB: boot params, keep stock kernel as the safe default"
-    local params="transparent_hugepage=madvise nosmt nohz_full=${NOHZ_CPUS} irqaffinity=14-$(( $(phys_cores) - 1 )) mitigations=off"
+    local params="transparent_hugepage=madvise nosmt nohz_full=${NOHZ_CPUS} rcu_nocbs=${NOHZ_CPUS} irqaffinity=14-$(( $(phys_cores) - 1 )) mitigations=off"
     # grub.d files are read after /etc/default/grub, so this wins over image defaults; CloudLab's own
     # console settings in GRUB_CMDLINE_LINUX are kept (we append).
     sudo mkdir -p /etc/default/grub.d
@@ -200,8 +203,8 @@ cmd_after_boot() {
         echo "WARNING: perf build failed, see /mydata/perf-build.log"
     fi
     step "Next steps"
-    echo "1. On the memory node:  cloudlab/setup-memory.sh $(nproc)"
-    echo "   ($(nproc) = online CPUs here; rswap-server must get exactly this number or the client crashes.)"
+    echo "1. On the memory node:  cloudlab/setup-memory.sh $(online_cpus)"
+    echo "   ($(online_cpus) = online CPUs here; rswap-server must get exactly this number or the client crashes.)"
     echo "2. Here:  sudo bash/setup-all.sh   (edit its last line to DISK_NAME=hermitrdma for the RDMA backend)"
     echo "3. Prove it works: sudo hermit/remoteswap/client/thp_swap_test -m 64 -r 3   (expect thp_swpin ~32)"
 }

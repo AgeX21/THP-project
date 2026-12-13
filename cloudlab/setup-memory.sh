@@ -3,7 +3,8 @@
 #
 #   cloudlab/setup-memory.sh <host-online-cpus> [pool-GB]
 #
-# <host-online-cpus>: `nproc` on the compute node AFTER it booted Hermit (setup-host.sh after-boot
+# <host-online-cpus>: online CPUs of the compute node AFTER it booted Hermit: `lscpu -p=CPU -b | grep -vc '^#'`
+# (not `nproc`, which is wrong once the hermit cgroup exists) (setup-host.sh after-boot
 # prints it). The server sizes its RDMA queues from it; a wrong number crashes the client module.
 # [pool-GB]: remote memory pool, default 48 = SWAP_PARTITION_SIZE_GB in client/script.sh (max 128).
 # The memory node stays on the stock Ubuntu kernel: only the client needs Hermit.

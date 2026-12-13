@@ -20,15 +20,20 @@ fi
 # 2. Steer all interrupts to the housekeeping cores
 # Cores 0-7 are the benchmark cores; everything above is housekeeping. Was hard-coded 8-55 (56-core
 # rs3labsrv4); the range must end at the last CPU, and the kernel rejects CPUs that do not exist.
-HOUSEKEEPING_CORES="8-$(( $(nproc --all) - 1 ))"
+# Use the ONLINE list: `nproc --all` also counts SMT siblings that are switched off (48 on a 24-core
+# node), and plain `nproc` only counts what the calling shell may use (less once cgroups exist).
+LAST_CPU=$(awk -F'[-,]' '{print $NF}' /sys/devices/system/cpu/online)
+HOUSEKEEPING_CORES="8-${LAST_CPU}"
 echo "Steering hardware interrupts to housekeeping cores ${HOUSEKEEPING_CORES}..."
 
 # Default for IRQs requested later. The kernel only has the hex-mask file (default_smp_affinity),
 # not a _list variant: the old check on the _list file never matched, so this was never applied.
-NCPU=$(nproc --all)
-MASK=$(python3 -c "print(format(((1 << $NCPU) - 1) & ~0xff, 'x'))")
+MASK=$(python3 -c "print(format(((1 << ($LAST_CPU + 1)) - 1) & ~0xff, 'x'))")
 if [[ -f /proc/irq/default_smp_affinity ]]; then
-    echo "$MASK" > /proc/irq/default_smp_affinity
+    # The kernel rejects a mask with bits for CPUs it does not have ("Value too large"); do not let
+    # that abort the whole setup (set -e), the per-IRQ steering below is what matters.
+    echo "$MASK" > /proc/irq/default_smp_affinity ||
+        echo "WARNING: could not set default IRQ mask '$MASK' (online CPUs: $(cat /sys/devices/system/cpu/online))"
 fi
 
 # Per-IRQ: some IRQs cannot be moved (per-CPU ones), so failures are expected and ignored.
