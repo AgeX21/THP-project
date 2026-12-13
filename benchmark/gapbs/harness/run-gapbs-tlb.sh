@@ -31,8 +31,9 @@
 #     RDMA traffic, headers included. tx = swap-out (RDMA WRITE), rx = swap-in (READ).
 #     Port: the one whose netdev routes to MEM_SERVER_IP (default 192.168.100.5), else all
 #     ACTIVE ports; force with RDMA_DEV=mlx5_0 [RDMA_PORT=1].
-#     Sampled every RDMA_SAMPLE_S (default 0.1 s) on CPUs outside the benchmark set, for
-#     peak bandwidth (rdma_<run>.csv); RDMA_SAMPLE_S=0 keeps only the run totals.
+#     Sampled every RDMA_SAMPLE_S (default 0.1 s) on CPUs outside the benchmark set
+#     (rdma_<run>.csv); peak = highest rate over windows of RDMA_PEAK_WINDOW_S (default 1 s),
+#     shorter windows are dominated by counter-refresh jitter. RDMA_SAMPLE_S=0 keeps only totals.
 #   - Estimate: (pswpin + pswpout) * 4 KiB from /proc/vmstat (THP counted as 512 pages),
 #     always recorded; rdma_source says "estimate" when no link counter is readable.
 #   - reclaim_* columns: the same, measured over the reclaim step before each run (forced
@@ -62,7 +63,9 @@ if [[ "$THP_MODE" != "always" && "$THP_MODE" != "never" && "$THP_MODE" != "madvi
 fi
 
 THREADS="${3:-8}"
-NCPU=$(nproc --all)
+# Online CPUs only: `nproc --all` also counts SMT siblings switched off by nosmt (48 on a 24-core node).
+ONLINE_CPUS="$(cat /sys/devices/system/cpu/online)"
+NCPU=$(tr "," "\n" <<<"$ONLINE_CPUS" | awk -F- '{ n += (NF == 2 ? $2 - $1 + 1 : 1) } END { print n }')
 if ! [[ "$THREADS" =~ ^[1-9][0-9]*$ ]] || (( THREADS > NCPU )); then
     echo "ERROR: Invalid thread count '$THREADS'. Choose 1..${NCPU}."
     exit 1
@@ -113,13 +116,14 @@ MEM_SERVER_IP="${MEM_SERVER_IP:-192.168.100.5}"
 RDMA_DEV="${RDMA_DEV:-}"
 RDMA_PORT="${RDMA_PORT:-1}"
 RDMA_SAMPLE_S="${RDMA_SAMPLE_S:-0.1}"
+RDMA_PEAK_WINDOW_S="${RDMA_PEAK_WINDOW_S:-1}"
 
 # "0-3,6" -> one CPU number per line
 expand_cpus() {
     tr ',' '\n' <<<"$1" | awk -F- 'NF == 2 { for (i = $1; i <= $2; i++) print i; next } $1 != "" { print $1 }'
 }
 # CPUs for the sampler: every CPU not in CPUSET (empty if the benchmark uses them all)
-HELPER_CPUS="${HELPER_CPUS:-$(comm -23 <(seq 0 $(( NCPU - 1 )) | sort) <(expand_cpus "$CPUSET" | sort) | sort -n | paste -sd,)}"
+HELPER_CPUS="${HELPER_CPUS:-$(comm -23 <(expand_cpus "$ONLINE_CPUS" | sort) <(expand_cpus "$CPUSET" | sort) | sort -n | paste -sd,)}"
 
 RESULTS_DIR="${GAPBS_DIR}/results/${KERNEL}/${THP_MODE}_tlb_t${THREADS}_$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$RESULTS_DIR"
@@ -265,11 +269,16 @@ read_rdma_bytes() {
 
 RDMA_SAMPLER_PID=""
 
+# Each line: time before and after the counter read, then the counters. Reading port_*_data is a
+# firmware query on mlx5 and can take tens of ms under load, so one timestamp is not enough:
+# rdma_peaks uses the midpoint. ("." even in a "," locale.)
 rdma_sampler_loop() {
-    local out="$1"
-    echo "t_s,tx_bytes,rx_bytes" > "$out"
+    local out="$1" t0 v
+    echo "t_start_s,t_end_s,tx_bytes,rx_bytes" > "$out"
     while :; do
-        echo "${EPOCHREALTIME/[^0-9]/.},$(read_rdma_bytes)" >> "$out"   # "." even in a "," locale
+        t0="${EPOCHREALTIME/[^0-9]/.}"
+        v="$(read_rdma_bytes)"
+        echo "${t0},${EPOCHREALTIME/[^0-9]/.},${v}" >> "$out"
         sleep "$RDMA_SAMPLE_S"
     done
 }
@@ -290,15 +299,22 @@ stop_rdma_sampler() {
     RDMA_SAMPLER_PID=""
 }
 
-# Peak tx / rx bandwidth (Gb/s) between consecutive samples: prints "tx,rx".
+# Peak tx / rx bandwidth (Gb/s) over windows of at least RDMA_PEAK_WINDOW_S: prints "tx,rx".
+# Consecutive 0.1 s samples alone are too noisy: the read time jitters and the NIC refreshes these
+# counters in steps, which gave impossible values (123 Gb/s on a 100 Gb link). Sample times are the
+# midpoint of each read. Windows are cut back to back; a run shorter than one window gives NaN.
 rdma_peaks() {
     local f="$1"
     [[ -s "$f" ]] || { echo "NaN,NaN"; return; }
-    awk -F, 'NR > 2 { dt = $1 - t; if (dt > 0) {
-                 a = ($2 - tx) * 8 / dt / 1e9; b = ($3 - rx) * 8 / dt / 1e9
-                 if (a > mt) mt = a; if (b > mr) mr = b; n++ } }
-             NR > 1 { t = $1; tx = $2; rx = $3 }
-             END { if (n) printf "%.3f,%.3f\n", mt, mr; else print "NaN,NaN" }' "$f"
+    awk -F, -v w="$RDMA_PEAK_WINDOW_S" '
+        NR == 1 { next }
+        { t = ($1 + $2) / 2 }
+        !started { t0 = t; tx0 = $3; rx0 = $4; started = 1; next }
+        t - t0 >= w { dt = t - t0
+                      a = ($3 - tx0) * 8 / dt / 1e9; b = ($4 - rx0) * 8 / dt / 1e9
+                      if (a > mt) mt = a; if (b > mr) mr = b; n++
+                      t0 = t; tx0 = $3; rx0 = $4 }
+        END { if (n) printf "%.3f,%.3f\n", mt, mr; else print "NaN,NaN" }' "$f"
 }
 
 # --- swap counters (for the estimate) --------------------------------------

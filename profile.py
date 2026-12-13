@@ -10,7 +10,7 @@ then cloudlab/setup-host.sh after-boot. Memory node: cloudlab/setup-memory.sh <h
 import geni.portal as portal
 import geni.rspec.pg as pg
 
-UBUNTU22 = "urn:publicid:IDN+emulab.net+image+emulab-ops//UBUNTU22-64-STD"
+UBUNTU22 = "urn:publicid:IDN+utah.cloudlab.us+image+thp-swap-project-PG0:hermit-rdma.host"
 
 pc = portal.Context()
 
