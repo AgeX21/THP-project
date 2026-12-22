@@ -1,0 +1,321 @@
+From 87a453ccb94eff0604bd38c46aeeccc6887015b0 Mon Sep 17 00:00:00 2001
+From: t <t@t>
+Date: Wed, 16 Dec 2026 13:48:12 +0000
+Subject: [PATCH 3/4] mage-libos: verification tooling for --thp (driver
+ witness, page-table census)
+
+Evidence that does not rely on the counters of the code under test:
+- local driver: count every completed transfer by direction and size
+  ("driver push/fetch: 4K n 2M n ..."), printed with MADV_DDC_PRINT_STAT.
+  A whole-2MB swap-in shows up as one 2 MiB copy, a 4KB one as 4 KiB.
+- MADV_DDC_PT_CENSUS: walk the page tables of a range and count PDEs that
+  are 2MB pages, page tables, remote, protected or empty, and the PTEs
+  below the tables.
+- local driver: assert that the whole transfer fits in far memory, not only
+  its first byte.
+- ddc-swap-test: per-phase times, census after each round, mean/max drift
+  between threads in the access order, and -p: each thread owns a
+  contiguous slice of the order, so no 2MB block is shared between threads.
+- run-local.sh: REMOTE_GB at build time sets the size of the fake far memory.
+---
+ mage-libos/apps/ddc-swap-test/ddc-swap-test.c | 51 +++++++++++++++++--
+ mage-libos/apps/ddc-swap-test/run-local.sh    |  9 ++--
+ mage-libos/dilos/core-ddc/mmu-ext.cc          | 40 +++++++++++++++
+ mage-libos/dilos/include/ddc/mman.h           |  1 +
+ mage-libos/remote/driver/local.cc             | 28 +++++++++-
+ 5 files changed, 119 insertions(+), 10 deletions(-)
+
+diff --git a/mage-libos/apps/ddc-swap-test/ddc-swap-test.c b/mage-libos/apps/ddc-swap-test/ddc-swap-test.c
+index 4fec007b9..746f62456 100644
+--- a/mage-libos/apps/ddc-swap-test/ddc-swap-test.c
++++ b/mage-libos/apps/ddc-swap-test/ddc-swap-test.c
+@@ -25,6 +25,11 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <unistd.h>
++#include <time.h>
++#ifndef MADV_DDC_PT_CENSUS
++#define MADV_DDC_PT_CENSUS 0x105
++#endif
++static double now(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec+t.tv_nsec*1e-9;}
+ 
+ #define PAGE 4096UL
+ #define HPAGE (2UL << 20)
+@@ -32,7 +37,7 @@
+ 
+ static uint8_t *buf;
+ static uint64_t npages, seed = 1, group = 8;
+-static int nthreads = 1, rewrite;
++static int nthreads = 1, rewrite, partition;
+ static uint32_t *order;
+ static uint64_t bad;
+ 
+@@ -76,11 +81,40 @@ static uint64_t num(const char *s)
+ }
+ 
+ struct job { int id, phase; uint64_t gen; };
++/* drift between threads: how far apart in the access order they are. Sampled
++ * by the workers themselves: a sampler thread would need a timer, and OSv
++ * timers can stall with few CPUs. */
++static volatile uint64_t pos[64];
++static uint64_t max_spread, sum_spread, n_spread;
++static void sample_spread(void)
++{
++	uint64_t lo = UINT64_MAX, hi = 0;
++	for (int t = 0; t < nthreads; t++) {
++		uint64_t v = pos[t];
++		if (v < lo) lo = v;
++		if (v > hi) hi = v;
++	}
++	uint64_t d = hi - lo, m = __atomic_load_n(&max_spread, __ATOMIC_RELAXED);
++	while (d > m && !__atomic_compare_exchange_n(&max_spread, &m, d, 0,
++			__ATOMIC_RELAXED, __ATOMIC_RELAXED))
++		;
++	__atomic_add_fetch(&sum_spread, d, __ATOMIC_RELAXED);
++	__atomic_add_fetch(&n_spread, 1, __ATOMIC_RELAXED);
++}
+ static void *worker(void *arg)
+ {
+ 	struct job *j = arg;
+-	for (uint64_t i = j->id; i < npages; i += nthreads) {
++	/* -p: each thread owns a contiguous slice of the order, so no 2MB block
++	 * is shared between threads; default: threads interleave */
++	uint64_t per = HPAGE / PAGE, slice = npages / per / nthreads * per;
++	uint64_t step = partition ? 1 : nthreads;
++	uint64_t from = partition ? slice * j->id : j->id;
++	uint64_t to = partition && j->id != nthreads - 1 ? from + slice : npages;
++	for (uint64_t i = from; i < to; i += step) {
+ 		uint64_t p = order[i];
++		pos[j->id] = i;
++		if (nthreads > 1 && (i & 4095) == (uint64_t)j->id)
++			sample_spread();
+ 		switch (j->phase) {
+ 		case 0: fill(i, j->gen); break;
+ 		case 1:
+@@ -97,6 +131,8 @@ static void run(int phase, uint64_t gen)
+ {
+ 	pthread_t t[64];
+ 	struct job j[64];
++	for (int i = 0; i < nthreads; i++) pos[i] = i;
++
+ 	for (int i = 0; i < nthreads; i++) {
+ 		j[i] = (struct job){ i, phase, gen };
+ 		if (pthread_create(&t[i], NULL, worker, &j[i])) {
+@@ -135,7 +171,7 @@ int main(int argc, char **argv)
+ {
+ 	uint64_t mib = 64;
+ 	int rounds = 2, o;
+-	while ((o = getopt(argc, argv, "m:r:t:s:g:w")) != -1)
++	while ((o = getopt(argc, argv, "m:r:t:s:g:wp")) != -1)
+ 		switch (o) {
+ 		case 'm': mib = num(optarg); break;
+ 		case 'r': rounds = (int)num(optarg); break;
+@@ -143,6 +179,7 @@ int main(int argc, char **argv)
+ 		case 's': seed = num(optarg); break;
+ 		case 'g': group = num(optarg); break;
+ 		case 'w': rewrite = 1; break;
++		case 'p': partition = 1; break;
+ 		default: return 2;
+ 		}
+ 	if (mib < 2 || mib % 2 || nthreads < 1 || nthreads > 64 || !seed)
+@@ -161,11 +198,17 @@ int main(int argc, char **argv)
+ 	for (int r = 0; r < rounds; r++) {
+ 		uint64_t gen = 1 + 2 * r;
+ 		make_order();
++		double t0 = now();
+ 		run(0, gen);
++		double t1 = now();
+ 		run(1, gen);
++		double t2 = now();
+ 		if (rewrite)
+ 			run(2, gen);
+-		printf("round %d: %s\n", r, bad ? "CORRUPTION" : "data ok");
++		double t3 = now();
++		printf("round %d: %s  time fill %.3f check %.3f recheck %.3f s\n", r, bad ? "CORRUPTION" : "data ok", t1 - t0, t2 - t1, t3 - t2);
++		printf("thread spread: mean %lu MiB max %lu MiB of access order\n", n_spread ? sum_spread / n_spread * PAGE >> 20 : 0, max_spread * PAGE >> 20);
++		madvise(buf, mib << 20, MADV_DDC_PT_CENSUS);
+ 	}
+ 	madvise(buf, PAGE, MADV_DDC_PRINT_STAT);
+ 	printf(bad ? "FAIL: %" PRIu64 " bad page(s)\n" : "PASS: all data intact\n", bad);
+diff --git a/mage-libos/apps/ddc-swap-test/run-local.sh b/mage-libos/apps/ddc-swap-test/run-local.sh
+index f2cc65fd0..106061a19 100755
+--- a/mage-libos/apps/ddc-swap-test/run-local.sh
++++ b/mage-libos/apps/ddc-swap-test/run-local.sh
+@@ -8,10 +8,11 @@
+ #
+ # Needs gcc-9/g++-9 (with multilib) and qemu-system-x86_64. Uses KVM if
+ # /dev/kvm is usable, otherwise slow but sufficient emulation.
+-# Environment: MEM (1290M), CPUS (4), LIMIT seconds per run (120), QEMU.
++# Environment: MEM (1290M), CPUS (4), LIMIT seconds per run (120), QEMU;
++# REMOTE_GB (1) at build time: size of the fake far memory.
+ #
+-# The fake far memory is 1 GB of the VM's own RAM, so local memory is MEM - 1G,
+-# and the test region (-m) must stay below 1024 MiB.
++# The fake far memory is REMOTE_GB of the VM's own RAM, so local memory is MEM - REMOTE_GB,
++# and the test region (-m) must stay below REMOTE_GB.
+ set -u
+ HERE=$(dirname "$(realpath "$0")")
+ R=$(realpath "$HERE/../..")
+@@ -45,7 +46,7 @@ S
+         -DMI_BUILD_OBJECT=OFF -DMI_BUILD_SHARED=OFF -DMI_BUILD_TESTS=OFF -GNinja "$R/mimalloc" && ninja
+     ln -sfn mimalloc ../last
+     cd "$R/build/remote"
+-    cmake $T -GNinja -DREMOTE_LOCAL_SIZE_GB=1 "$R/remote" && ninja
++    cmake $T -GNinja -DREMOTE_LOCAL_SIZE_GB=${REMOTE_GB:-1} "$R/remote" && ninja
+     ln -sfn libremote_local.a driver/libremote.a
+     cd "$R/dilos"
+     ./scripts/build -j"$(nproc)" mode=release DILOS_ROOT="$R" DILOS_NO_SG=y fs=rofs image=ddc-swap-test
+diff --git a/mage-libos/dilos/core-ddc/mmu-ext.cc b/mage-libos/dilos/core-ddc/mmu-ext.cc
+index 00dd41a2f..f84b89d9b 100644
+--- a/mage-libos/dilos/core-ddc/mmu-ext.cc
++++ b/mage-libos/dilos/core-ddc/mmu-ext.cc
+@@ -1290,7 +1290,45 @@ int madvise_cooperative_tlb_with_check(unsigned current_cpu){
+     return 0;
+ }
+ 
++void __attribute__((weak)) remote_print_stat();
++
++// Verification: what the page tables of [addr, addr+len) hold right now
++class pt_census
++    : public mmu::vma_operation<mmu::allocate_intermediate_opt::no,
++                                mmu::skip_empty_opt::no, mmu::account_opt::no> {
++   public:
++    size_t pde_large = 0, pde_table = 0, pde_remote = 0, pde_protected = 0,
++           pde_empty = 0, pte_present = 0, pte_remote = 0, pte_other = 0;
++    bool descend(void) { return false; }
++    bool page(mmu::hw_ptep<0> ptep, uintptr_t va) {
++        auto pte = ptep.read();
++        if (pte.valid()) ++pte_present;
++        else if (is_remote(pte)) ++pte_remote;
++        else ++pte_other;
++        return true;
++    }
++    bool page(mmu::hw_ptep<1> ptep, uintptr_t va) {
++        auto pte = ptep.read();
++        if (pte.valid() && !pte.large()) { ++pde_table; return false; }
++        if (pte.valid()) ++pde_large;
++        else if (is_first(pte)) ++pde_empty;
++        else if (is_protected(pte)) ++pde_protected;
++        else if (is_remote(pte)) ++pde_remote;
++        return true;
++    }
++};
++int madvise_pt_census(void *addr, size_t len) {
++    pt_census c;
++    ddc_operate_range(c, addr, len);
++    printf("census: pde large %lu table %lu remote %lu protected %lu empty %lu"
++           " | pte present %lu remote %lu other %lu\n",
++           c.pde_large, c.pde_table, c.pde_remote, c.pde_protected, c.pde_empty,
++           c.pte_present, c.pte_remote, c.pte_other);
++    return 0;
++}
++
+ int madvise_print_stat() {
++    if (remote_print_stat) remote_print_stat();
+     if (thp::enabled) thp::print_stat();
+     size_t fetched_total = 0;
+     size_t pushed_total = 0;
+@@ -1363,6 +1401,8 @@ int madvise(void *addr, size_t length, int advice) {
+             return madvise_pageout_sg(addr, length, mask);
+         case MADV_DDC_PRINT_STAT:
+             return madvise_print_stat();
++        case MADV_DDC_PT_CENSUS:
++            return madvise_pt_census(addr, length);
+         case MADV_DDC_COOP_TLB:
+             return madvise_cooperative_tlb();
+         default:
+diff --git a/mage-libos/dilos/include/ddc/mman.h b/mage-libos/dilos/include/ddc/mman.h
+index 5cf2df2ea..77a2f2ae3 100644
+--- a/mage-libos/dilos/include/ddc/mman.h
++++ b/mage-libos/dilos/include/ddc/mman.h
+@@ -21,6 +21,7 @@ extern "C" {
+ #define MADV_DDC_PAGEOUT_SG 0x102
+ #define MADV_DDC_PRINT_STAT 0x103
+ #define MADV_DDC_COOP_TLB 0x104
++#define MADV_DDC_PT_CENSUS 0x105
+ 
+ #define MADV_DDC_MASK (0x10000 - 1)
+ 
+diff --git a/mage-libos/remote/driver/local.cc b/mage-libos/remote/driver/local.cc
+index 492680c02..d329fb922 100644
+--- a/mage-libos/remote/driver/local.cc
++++ b/mage-libos/remote/driver/local.cc
+@@ -5,6 +5,8 @@
+ #include <ddc/remote.hh>
+ #include <ddc/mman.h>
+ #include <memory>
++#include <atomic>
++#include <cstdio>
+ 
+ #ifndef REMOTE_LOCAL_SIZE_GB
+ #define REMOTE_LOCAL_SIZE_GB 32
+@@ -21,6 +23,24 @@ namespace ddc {
+ 
+ static char *remote_memory = nullptr;
+ 
++// Verification: every completed transfer, by direction and size. Independent
++// of the callers' own bookkeeping.
++enum { X_4K, X_2M, X_OTHER, X_VEC, X_N };
++static std::atomic<unsigned long> xfer[2][X_N], xfer_bytes[2];
++static inline void count_xfer(int dir, size_t size, bool vec) {
++    int k = vec ? X_VEC : size == 4096 ? X_4K : size == (2UL << 20) ? X_2M : X_OTHER;
++    xfer[dir][k].fetch_add(1, std::memory_order_relaxed);
++    if (!vec) xfer_bytes[dir].fetch_add(size, std::memory_order_relaxed);
++}
++void remote_print_stat() {
++    const char *n[2] = {"push ", "fetch"};
++    for (int d = 0; d < 2; ++d)
++        printf("driver %s: 4K %lu 2M %lu other %lu vec %lu bytes %lu\n", n[d],
++               xfer[d][X_4K].load(), xfer[d][X_2M].load(),
++               xfer[d][X_OTHER].load(), xfer[d][X_VEC].load(),
++               xfer_bytes[d].load());
++}
++
+ enum class req_type {
+     PUSH,
+     FETCH,
+@@ -63,7 +83,7 @@ bool remote_queue::fetch(int qp_id, uintptr_t token, void *paddr,
+     if (qp.current >= qp.max) {
+         return false;
+     }
+-    assert(offset < REMOTE_LOCAL_SIZE);
++    assert(offset + size <= REMOTE_LOCAL_SIZE);
+ #ifdef DRV_DEBUG
+     printf("[%d: %lx] %p <- %lx (%lx) : %lx\n", qp_id, token, paddr, offset,
+            size, *(uintptr_t *)(remote_memory + offset));
+@@ -80,7 +100,7 @@ bool remote_queue::push(int qp_id, uintptr_t token, void *paddr,
+     if (qp.current >= qp.max) {
+         return false;
+     }
+-    assert(offset < REMOTE_LOCAL_SIZE);
++    assert(offset + size <= REMOTE_LOCAL_SIZE);
+ #ifdef DRV_DEBUG
+     printf("[%d: %lx] %p -> %lx (%lx) : %lx\n", qp_id, token, paddr, offset,
+            size, *(uintptr_t *)(paddr));
+@@ -194,19 +214,23 @@ int remote_queue::poll(uintptr_t tokens[], int len) {
+         auto &req = cq_ptr->front();
+         switch (req.type) {
+             case req_type::PUSH:
++                count_xfer(0, req.size_or_mask, false);
+                 memcpy(remote_memory + req.offset, req.paddr, req.size_or_mask);
+                 push_qp[req.qp_id].current -= 1;
+                 break;
+             case req_type::FETCH:
++                count_xfer(1, req.size_or_mask, false);
+                 memcpy(req.paddr, remote_memory + req.offset, req.size_or_mask);
+                 fetch_qp[req.qp_id].current -= 1;
+                 break;
+             case req_type::PUSH_VEC:
++                count_xfer(0, req.size_or_mask, true);
+                 copy_with_vec(remote_memory + req.offset, req.paddr,
+                               req.size_or_mask);
+                 push_qp[req.qp_id].current -= 1;
+                 break;
+             case req_type::FETCH_VEC:
++                count_xfer(1, req.size_or_mask, true);
+                 copy_with_vec(req.paddr, remote_memory + req.offset,
+                               req.size_or_mask);
+                 fetch_qp[req.qp_id].current -= 1;
+-- 
+2.34.1
+

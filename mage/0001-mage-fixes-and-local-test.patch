@@ -1,0 +1,551 @@
+From 4f0fc800d64e4add4b344e65cc450efa8b4e3d68 Mon Sep 17 00:00:00 2001
+From: THP-project <noreply@example.com>
+Date: Tue, 15 Dec 2026 11:05:58 +0000
+Subject: [PATCH 1/2] mage-libos: eviction fixes, local driver for pipelined
+ eviction, swap test
+
+- allocator: free_page_n() called l2::free_page_batch() without preempt_lock,
+  which it drops when the L2 is full. The preemption counter wrapped and an
+  evictor could be preempted holding free_page_ranges_lock (deadlock).
+- TLB: a flush issued while a pipelined flush of the same CPU is still
+  unacknowledged reused its per-CPU state. Wait for the earlier one.
+- pipelined eviction: the state is per CPU but the evictor threads are not
+  pinned. Serialize passes per CPU.
+- remove leftover assert(pushed != 224); 224 is a valid queue length.
+- local driver: implement push_multiple(), needed by --async-reclaim=pipelined.
+- add apps/ddc-swap-test and a script to run it on one machine without RDMA.
+- allocator: l2::refill() filled the per-CPU cache with preemption enabled when
+  only a partial batch was available; a page could be handed out twice.
+- boot: reclaim threads spun until a shrinker was registered and could starve
+  the boot thread when there are not more CPUs than reclaim threads. Yield.
+---
+ mage-libos/apps/ddc-swap-test/.gitignore      |   1 +
+ mage-libos/apps/ddc-swap-test/Makefile        |   6 +
+ mage-libos/apps/ddc-swap-test/ddc-swap-test.c | 173 ++++++++++++++++++
+ mage-libos/apps/ddc-swap-test/module.py       |   1 +
+ mage-libos/apps/ddc-swap-test/run-local.sh    |  92 ++++++++++
+ mage-libos/apps/ddc-swap-test/usr.manifest    |   1 +
+ mage-libos/dilos/arch/x64/mmu.cc              |  15 ++
+ mage-libos/dilos/core-ddc/cleaner.hh          |   4 -
+ mage-libos/dilos/core-ddc/eviction.cc         |   4 +
+ mage-libos/dilos/core/mempool.cc              |  21 ++-
+ mage-libos/remote/driver/local.cc             |  24 ++-
+ 11 files changed, 330 insertions(+), 12 deletions(-)
+ create mode 100644 mage-libos/apps/ddc-swap-test/.gitignore
+ create mode 100644 mage-libos/apps/ddc-swap-test/Makefile
+ create mode 100644 mage-libos/apps/ddc-swap-test/ddc-swap-test.c
+ create mode 100644 mage-libos/apps/ddc-swap-test/module.py
+ create mode 100755 mage-libos/apps/ddc-swap-test/run-local.sh
+ create mode 100644 mage-libos/apps/ddc-swap-test/usr.manifest
+
+diff --git a/mage-libos/apps/ddc-swap-test/.gitignore b/mage-libos/apps/ddc-swap-test/.gitignore
+new file mode 100644
+index 000000000..e7c1ded26
+--- /dev/null
++++ b/mage-libos/apps/ddc-swap-test/.gitignore
+@@ -0,0 +1 @@
++ddc-swap-test
+diff --git a/mage-libos/apps/ddc-swap-test/Makefile b/mage-libos/apps/ddc-swap-test/Makefile
+new file mode 100644
+index 000000000..e5b01b7c0
+--- /dev/null
++++ b/mage-libos/apps/ddc-swap-test/Makefile
+@@ -0,0 +1,6 @@
++module: ddc-swap-test
++ddc-swap-test: ddc-swap-test.c
++	$(CC) -O2 -g -std=gnu11 -Wall -fpie -pie -I../../dilos/include -o $@ $< -lpthread
++clean:
++	rm -f ddc-swap-test
++.PHONY: module clean
+diff --git a/mage-libos/apps/ddc-swap-test/ddc-swap-test.c b/mage-libos/apps/ddc-swap-test/ddc-swap-test.c
+new file mode 100644
+index 000000000..4fec007b9
+--- /dev/null
++++ b/mage-libos/apps/ddc-swap-test/ddc-swap-test.c
+@@ -0,0 +1,173 @@
++/*
++ * ddc-swap-test: does far memory come back intact?
++ *
++ * Port of hermit/remoteswap/client/tests/thp_swap_test.c (same per-word
++ * pattern) to Mage-LibOS. Mage has no /proc/vmstat and its MADV pageout path
++ * is marked incorrect upstream, so eviction is forced by real memory pressure:
++ * make the region larger than the VM's local memory.
++ *
++ *   /ddc-swap-test [-m MiB] [-r rounds] [-t threads] [-s seed] [-w] [-g N]
++ *
++ * Each round: write a pattern to every page, then read all pages back in
++ * random order and check every word. With -w the readers also rewrite half of
++ * the pages (dirty after swap-in) and a second pass checks them.
++ * -g N (default 8): shuffle 2MB blocks, then shuffle pages within groups of N
++ * blocks. -g 0 shuffles all pages globally; with 2MB pages and memory pressure
++ * nearly every access then moves 2MB, so keep the region small.
++ * Exit status: 0 all data intact, 1 corruption, 2 usage/setup error.
++ */
++#define _GNU_SOURCE
++#include <ddc/mman.h>
++#include <inttypes.h>
++#include <pthread.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <unistd.h>
++
++#define PAGE 4096UL
++#define HPAGE (2UL << 20)
++#define WORDS (PAGE / 8)
++
++static uint8_t *buf;
++static uint64_t npages, seed = 1, group = 8;
++static int nthreads = 1, rewrite;
++static uint32_t *order;
++static uint64_t bad;
++
++static inline uint64_t pat(uint64_t page, uint64_t word, uint64_t gen)
++{
++	uint64_t x = page * 0x9E3779B97F4A7C15ULL ^ word * 0xC2B2AE3D27D4EB4FULL ^
++		     gen * 0x165667B19E3779F9ULL;
++	x ^= x >> 29;
++	x *= 0xBF58476D1CE4E5B9ULL;
++	return x ^ (x >> 32);
++}
++static void fill(uint64_t p, uint64_t gen)
++{
++	uint64_t *w = (uint64_t *)(buf + p * PAGE);
++	for (uint64_t i = 0; i < WORDS; i++)
++		w[i] = pat(p, i, gen);
++}
++static void check(uint64_t p, uint64_t gen)
++{
++	const uint64_t *w = (const uint64_t *)(buf + p * PAGE);
++	for (uint64_t i = 0; i < WORDS; i++) {
++		uint64_t v = w[i];
++		if (v != pat(p, i, gen)) {
++			uint64_t n = __atomic_add_fetch(&bad, 1, __ATOMIC_RELAXED);
++			if (n <= 8)
++				printf("MISMATCH page %" PRIu64 " word %" PRIu64
++				       " got %016" PRIx64 " want %016" PRIx64 "%s\n",
++				       p, i, v, pat(p, i, gen), v ? "" : " (zero)");
++			return;
++		}
++	}
++}
++
++/* own parser: glibc >= 2.38 headers rename strtoul(), which OSv lacks */
++static uint64_t num(const char *s)
++{
++	uint64_t v = 0;
++	while (*s >= '0' && *s <= '9')
++		v = v * 10 + (*s++ - '0');
++	return v;
++}
++
++struct job { int id, phase; uint64_t gen; };
++static void *worker(void *arg)
++{
++	struct job *j = arg;
++	for (uint64_t i = j->id; i < npages; i += nthreads) {
++		uint64_t p = order[i];
++		switch (j->phase) {
++		case 0: fill(i, j->gen); break;
++		case 1:
++			check(p, j->gen);
++			if (rewrite && (p & 1))
++				fill(p, j->gen + 1);
++			break;
++		case 2: check(p, j->gen + (p & 1)); break;
++		}
++	}
++	return NULL;
++}
++static void run(int phase, uint64_t gen)
++{
++	pthread_t t[64];
++	struct job j[64];
++	for (int i = 0; i < nthreads; i++) {
++		j[i] = (struct job){ i, phase, gen };
++		if (pthread_create(&t[i], NULL, worker, &j[i])) {
++			printf("pthread_create failed\n");
++			exit(2);
++		}
++	}
++	for (int i = 0; i < nthreads; i++)
++		pthread_join(t[i], NULL);
++}
++
++static void shuffle(uint32_t *a, uint64_t n)
++{
++	for (uint64_t i = n - 1; i; i--) {
++		seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17;
++		uint64_t k = seed % (i + 1);
++		uint32_t x = a[i]; a[i] = a[k]; a[k] = x;
++	}
++}
++static void make_order(void)
++{
++	uint64_t per = HPAGE / PAGE, blocks = npages / per;
++	uint64_t g = group ? group * per : npages;
++	uint32_t *b = malloc(blocks * sizeof(*b));
++	for (uint64_t i = 0; i < blocks; i++)
++		b[i] = i;
++	shuffle(b, blocks);
++	for (uint64_t i = 0; i < npages; i++)
++		order[i] = b[i / per] * per + i % per;
++	for (uint64_t i = 0; i < npages; i += g)
++		shuffle(order + i, npages - i < g ? npages - i : g);
++	free(b);
++}
++
++int main(int argc, char **argv)
++{
++	uint64_t mib = 64;
++	int rounds = 2, o;
++	while ((o = getopt(argc, argv, "m:r:t:s:g:w")) != -1)
++		switch (o) {
++		case 'm': mib = num(optarg); break;
++		case 'r': rounds = (int)num(optarg); break;
++		case 't': nthreads = (int)num(optarg); break;
++		case 's': seed = num(optarg); break;
++		case 'g': group = num(optarg); break;
++		case 'w': rewrite = 1; break;
++		default: return 2;
++		}
++	if (mib < 2 || mib % 2 || nthreads < 1 || nthreads > 64 || !seed)
++		return 2;
++	npages = (mib << 20) / PAGE;
++	uint8_t *raw = mmap(NULL, (mib << 20) + HPAGE, PROT_READ | PROT_WRITE,
++			    MAP_PRIVATE | MAP_ANONYMOUS | MAP_DDC, -1, 0);
++	if (raw == MAP_FAILED)
++		return 2;
++	buf = (uint8_t *)(((uintptr_t)raw + HPAGE - 1) & ~(HPAGE - 1));
++	order = malloc(npages * sizeof(*order));
++	if (!order)
++		return 2;
++	printf("ddc-swap-test: %" PRIu64 " MiB at %p, %d thread(s), %d round(s)%s\n",
++	       mib, buf, nthreads, rounds, rewrite ? ", rewrite" : "");
++	for (int r = 0; r < rounds; r++) {
++		uint64_t gen = 1 + 2 * r;
++		make_order();
++		run(0, gen);
++		run(1, gen);
++		if (rewrite)
++			run(2, gen);
++		printf("round %d: %s\n", r, bad ? "CORRUPTION" : "data ok");
++	}
++	madvise(buf, PAGE, MADV_DDC_PRINT_STAT);
++	printf(bad ? "FAIL: %" PRIu64 " bad page(s)\n" : "PASS: all data intact\n", bad);
++	return bad ? 1 : 0;
++}
+diff --git a/mage-libos/apps/ddc-swap-test/module.py b/mage-libos/apps/ddc-swap-test/module.py
+new file mode 100644
+index 000000000..f9001b753
+--- /dev/null
++++ b/mage-libos/apps/ddc-swap-test/module.py
+@@ -0,0 +1 @@
++from osv.modules import api
+diff --git a/mage-libos/apps/ddc-swap-test/run-local.sh b/mage-libos/apps/ddc-swap-test/run-local.sh
+new file mode 100755
+index 000000000..f2cc65fd0
+--- /dev/null
++++ b/mage-libos/apps/ddc-swap-test/run-local.sh
+@@ -0,0 +1,92 @@
++#!/bin/bash
++# Build Mage-LibOS with the local-memory driver (no RDMA, one machine) and test
++# that far memory comes back intact.
++#
++#   ./run-local.sh build                      build everything (first time: ~15 min)
++#   ./run-local.sh run "KERNEL OPTS" "ARGS"   one run, e.g. run "--thp" "-m 400 -w"
++#   ./run-local.sh matrix                     LRU/FIFO x simple/pipelined x 4KB/2MB
++#
++# Needs gcc-9/g++-9 (with multilib) and qemu-system-x86_64. Uses KVM if
++# /dev/kvm is usable, otherwise slow but sufficient emulation.
++# Environment: MEM (1290M), CPUS (4), LIMIT seconds per run (120), QEMU.
++#
++# The fake far memory is 1 GB of the VM's own RAM, so local memory is MEM - 1G,
++# and the test region (-m) must stay below 1024 MiB.
++set -u
++HERE=$(dirname "$(realpath "$0")")
++R=$(realpath "$HERE/../..")
++MEM=${MEM:-1290M} CPUS=${CPUS:-4} LIMIT=${LIMIT:-120} QEMU=${QEMU:-qemu-system-x86_64}
++OUT=$R/build/ddc-swap-test
++mkdir -p "$OUT"
++
++build() {
++    set -e
++    local shim=$OUT/bin t
++    mkdir -p "$shim"
++    for t in gcc g++ cpp; do ln -sf "$(command -v $t-9)" "$shim/$t"; done
++    # glibc >= 2.38 (Ubuntu 24.04) renames strtol() & co; OSv has only the old names
++    cat > "$shim/ld.bfd" <<'S'
++#!/bin/bash
++for a in "$@"; do case "$a" in */loader.elf|*/kernel.elf)
++    exec /usr/bin/ld.bfd --defsym=__isoc23_strtol=strtol \
++        --defsym=__isoc23_strtoul=strtoul --defsym=__isoc23_sscanf=sscanf "$@";;
++esac; done
++exec /usr/bin/ld.bfd "$@"
++S
++    chmod +x "$shim/ld.bfd"
++    export PATH=$shim:$PATH CC=gcc CXX=g++
++    local T=-DCMAKE_BUILD_TYPE=RelWithDebInfo
++    mkdir -p "$R"/build/{rdma-core,mimalloc/mimalloc,remote}
++    cd "$R/build/rdma-core"
++    cmake $T -DIN_PLACE=1 -DENABLE_STATIC=1 -DENABLE_RESOLVE_NEIGH=0 \
++        -DENABLE_VALGRIND=0 -DIOCTL_MODE=write -DNO_PYVERBS=1 -GNinja "$R/rdma-core" && ninja
++    cd "$R/build/mimalloc/mimalloc"
++    cmake $T -DMI_DDC="$R/dilos/include" -DMI_OVERRIDE=OFF -DMI_INTERPOSE=OFF \
++        -DMI_BUILD_OBJECT=OFF -DMI_BUILD_SHARED=OFF -DMI_BUILD_TESTS=OFF -GNinja "$R/mimalloc" && ninja
++    ln -sfn mimalloc ../last
++    cd "$R/build/remote"
++    cmake $T -GNinja -DREMOTE_LOCAL_SIZE_GB=1 "$R/remote" && ninja
++    ln -sfn libremote_local.a driver/libremote.a
++    cd "$R/dilos"
++    ./scripts/build -j"$(nproc)" mode=release DILOS_ROOT="$R" DILOS_NO_SG=y fs=rofs image=ddc-swap-test
++}
++
++run() {
++    local accel="-accel tcg,thread=multi -cpu max,la57=off"
++    [ -w /dev/kvm ] && accel="-accel kvm -cpu host"
++    timeout "$LIMIT" "$QEMU" -m "$MEM" -smp "$CPUS" $accel \
++        -nographic -no-reboot -monitor none -serial stdio \
++        -kernel "$R/dilos/build/last/kernel.elf" \
++        -append "--power-off-on-abort --max-reclaim-threads=2 $1 /ddc-swap-test $2" \
++        -device virtio-blk-pci,id=blk0,drive=hd0,scsi=off \
++        -drive file="$R/dilos/build/last/usr.img",if=none,id=hd0,cache=unsafe,snapshot=on \
++        </dev/null 2>&1 | sed -n '/^Booted/,$p'
++}
++
++matrix() {
++    local simple="--sync-reclaim=normal --async-reclaim=normal"
++    local pipelined="--sync-reclaim=no --async-reclaim=pipelined --rdma-mode=selective"
++    local args=${1:--m 400 -r 2 -t 3 -w} lru ev pages name out res bad=0
++    for lru in static_lru static_fifo; do
++        for pages in "" "--thp" "--thp --thp-no-swapin"; do
++            for ev in simple pipelined; do
++                name="$lru $ev ${pages:-4KB}"
++                out=$(run "$pages ${!ev} --tlb-flush-mode=batch --lru-mode=$lru" "$args")
++                echo "$out" > "$OUT/${name// /_}.log"
++                res=$(grep -oE "^PASS|^FAIL.*|Assertion failed.*" <<< "$out" | head -1)
++                [ "$res" = PASS ] || bad=1
++                printf "%-46s %s  %s\n" "$name" "${res:-NO RESULT (hang or crash)}" \
++                    "$(grep -E '^thp_sw' <<< "$out" | tr '\n' ' ')"
++            done
++        done
++    done
++    echo "logs: $OUT"
++    return $bad
++}
++
++case "${1:-}" in
++    build) build ;;
++    run) run "${2:-}" "${3:-}" ;;
++    matrix) matrix "${2:-}" ;;
++    *) sed -n '2,17p' "$0"; exit 2 ;;
++esac
+diff --git a/mage-libos/apps/ddc-swap-test/usr.manifest b/mage-libos/apps/ddc-swap-test/usr.manifest
+new file mode 100644
+index 000000000..3a4e0debe
+--- /dev/null
++++ b/mage-libos/apps/ddc-swap-test/usr.manifest
+@@ -0,0 +1 @@
++/ddc-swap-test: ${MODULE_DIR}/ddc-swap-test
+diff --git a/mage-libos/dilos/arch/x64/mmu.cc b/mage-libos/dilos/arch/x64/mmu.cc
+index ec0b6105d..736413c66 100644
+--- a/mage-libos/dilos/arch/x64/mmu.cc
++++ b/mage-libos/dilos/arch/x64/mmu.cc
+@@ -244,6 +244,18 @@ void flush_tlb_update_queue(unsigned current_cpu){
+     mmu::tlb_flush_cachelines[current_cpu].cacheline[0] = 0;
+ }
+ 
++// A pipelined flush (flush_tlb_all_send_pipelined()) is acknowledged later, with
++// preemption enabled in between. Another thread on this CPU may want to flush in
++// that window, and all flushes from a CPU share tlb_flush_cfd[cpu] and
++// tlb_flush_pendingconfirms[cpu]. Let the earlier one complete first; its owner
++// will then find nothing left to wait for. Needs preempt_lock.
++static void flush_tlb_wait_earlier(unsigned cpu_id)
++{
++    while (tlb_flush_pendingconfirms[cpu_id].load() != 0) {
++        flush_tlb_update_queue(cpu_id);
++    }
++}
++
+ // A kernel thread is flushing on behalf of the app thread
+ // We don't do local TLB flush since we are not application threads
+ void flush_tlb_on_behalf(unsigned request_cpu)
+@@ -261,6 +273,7 @@ void flush_tlb_on_behalf(unsigned request_cpu)
+     uint64_t count = 0;
+     auto cpu_id = sched::cpu::current()->id;
+     flush_tlb_update_queue(cpu_id);
++    flush_tlb_wait_earlier(cpu_id);
+     
+     // TODO: This needs to be eliminated in the initialization of percpu variable
+     for (uint64_t ii = 0; ii < ddc::max_cpu; ii++){
+@@ -350,6 +363,7 @@ void flush_tlb_all_send_pipelined(unsigned cpu_id){
+ 
+     // Ack the pending ipi based flush or cacheline flush
+     flush_tlb_update_queue(cpu_id);
++    flush_tlb_wait_earlier(cpu_id);
+     
+     // TODO: This needs to be eliminated in the initialization of percpu variable
+     for (uint64_t ii = 0; ii < ddc::max_cpu; ii++){
+@@ -460,6 +474,7 @@ void flush_tlb_all()
+ 
+     // Ack the pending ipi based flush or cacheline flush
+     flush_tlb_update_queue(cpu_id);
++    flush_tlb_wait_earlier(cpu_id);
+     
+     // TODO: This needs to be eliminated in the initialization of percpu variable
+     for (uint64_t ii = 0; ii < ddc::max_cpu; ii++){
+diff --git a/mage-libos/dilos/core-ddc/cleaner.hh b/mage-libos/dilos/core-ddc/cleaner.hh
+index 514a82508..3360a425c 100644
+--- a/mage-libos/dilos/core-ddc/cleaner.hh
++++ b/mage-libos/dilos/core-ddc/cleaner.hh
+@@ -286,7 +286,6 @@ class cleaner : public tlb_flusher {
+         uintptr_t tokens[pushed];
+         int polled = rq.poll(tokens, pushed);
+         //printf("In poll once pushed: %u, polled: %u \n", pushed.load(), polled);
+-        assert(pushed != 224);
+         pushed -= polled;
+         assert(pushed >= 0);
+         _percpu_mutex[cpu_id].unlock();
+@@ -306,7 +305,6 @@ class cleaner : public tlb_flusher {
+         uintptr_t tokens[pushed];
+         int polled = rq.poll(tokens, pushed);
+         //printf("In poll once locked pushed: %u, polled: %u \n", pushed.load(), polled);
+-        assert(pushed != 224);
+         pushed -= polled;
+         assert(pushed >= 0);
+         for (int i = 0; i < polled; ++i) {
+@@ -600,7 +598,6 @@ class cleaner_madv : public tlb_flusher_madv {
+         uintptr_t tokens[pushed];
+         int polled = rq.poll(tokens, pushed);
+         //printf("In poll once pushed: %u, polled: %u \n", pushed.load(), polled);
+-        assert(pushed != 224);
+         pushed -= polled;
+         assert(pushed >= 0);
+         _percpu_mutex[cpu_id].unlock();
+@@ -620,7 +617,6 @@ class cleaner_madv : public tlb_flusher_madv {
+         uintptr_t tokens[pushed];
+         int polled = rq.poll(tokens, pushed);
+         //printf("In poll once locked pushed: %u, polled: %u \n", pushed.load(), polled);
+-        assert(pushed != 224);
+         pushed -= polled;
+         assert(pushed >= 0);
+         for (int i = 0; i < polled; ++i) {
+diff --git a/mage-libos/dilos/core-ddc/eviction.cc b/mage-libos/dilos/core-ddc/eviction.cc
+index ef315b501..1b5afc9dd 100644
+--- a/mage-libos/dilos/core-ddc/eviction.cc
++++ b/mage-libos/dilos/core-ddc/eviction.cc
+@@ -1431,6 +1431,10 @@ size_t evictor::request_memory_pipelined(size_t s, bool hard) {
+     size_t freed = 0;
+     SCOPE_LOCK(migration_lock);
+     auto cpu_id = sched::cpu::current() -> id;
++    // All pipeline state is per CPU and lives across preemption points, but the
++    // evictor threads are not pinned: two can meet on one CPU.
++    static std::array<mutex, max_cpu> pipeline_mutex;
++    SCOPE_LOCK(pipeline_mutex[cpu_id]);
+     memory::pressure p = pressure_level();
+     while (freed < s && p > memory::pressure::NORMAL){
+         freed += _reclaim_pipelined(cpu_id);
+diff --git a/mage-libos/dilos/core/mempool.cc b/mage-libos/dilos/core/mempool.cc
+index d6477a27e..aae36ee1d 100644
+--- a/mage-libos/dilos/core/mempool.cc
++++ b/mage-libos/dilos/core/mempool.cc
+@@ -1285,6 +1285,8 @@ void reclaimer::_do_concurrent_reclaim(size_t id)
+         WITH_LOCK(_shrinkers_mutex){
+             local_active = _active_shrinkers;
+         }
++        // Boot has to make progress on this CPU for a shrinker to appear
++        if (!local_active) sched::thread::yield();
+     }
+     while (true){
+         // The logic of adaptive asynchronization can be added here
+@@ -1833,9 +1835,14 @@ void l2::refill(bool is_from_fill_thread)
+         auto &pbuf = get_l1();
+         // We charge as much as we can to l1 because free is very expensive
+         size_t pushed = 0;
+-        while (pushed < n_alloc && pbuf.nr < pbuf.max){
+-            pbuf.push(batch.pages[pushed]);
+-            pushed ++;
++        // The caller dropped preempt_lock. Without it another thread on this
++        // CPU could pop in the middle of push() and the page would be handed
++        // out twice.
++        WITH_LOCK(preempt_lock) {
++            while (pushed < n_alloc && pbuf.nr < pbuf.max){
++                pbuf.push(batch.pages[pushed]);
++                pushed ++;
++            }
+         }
+         if (pushed)
+             on_alloc(pushed * page_size);
+@@ -2129,7 +2136,13 @@ void free_page_n(unsigned n_pages, void* v_arr[], const std::string target){
+             for (size_t i = idx ; i < idx + page_batch::nr_pages; i++) {
+                 pb->pages[i] = v_arr[i];
+             }
+-            page_pool::global_l2.free_page_batch(pb);
++            // free_page_batch() does DROP_LOCK(preempt_lock) when the L2 is
++            // full, so the lock must be held here. Otherwise the preemption
++            // counter wraps and the evictor can be preempted while it holds
++            // free_page_ranges_lock, which deadlocks the allocator.
++            WITH_LOCK(preempt_lock) {
++                page_pool::global_l2.free_page_batch(pb);
++            }
+             idx += page_batch::nr_pages;
+         }
+         if (idx < n_pages){
+diff --git a/mage-libos/remote/driver/local.cc b/mage-libos/remote/driver/local.cc
+index 0df38cd27..492680c02 100644
+--- a/mage-libos/remote/driver/local.cc
++++ b/mage-libos/remote/driver/local.cc
+@@ -36,6 +36,8 @@ struct req {
+ 
+     int qp_id;
+     req_type type;
++    // completes without reporting a token (unsignaled RDMA WR)
++    bool unsignaled;
+ };
+ 
+ using cq_t = boost::circular_buffer<req>;
+@@ -89,12 +91,24 @@ bool remote_queue::push(int qp_id, uintptr_t token, void *paddr,
+     return true;
+ }
+ 
+-// TODO: Implement this for local DRAM driver
++// Same contract as the RDMA driver: only the last request is signaled, so one
++// token (the last one) is reported once the whole batch has been copied.
+ template<std::size_t N>
+ bool remote_queue::push_multiple(int qp_id, int n, const std::array<uintptr_t, N>& tokens,
+     const std::array<void*, N> &paddrs, const std::array<uintptr_t, N>& offsets, 
+     size_t size){
+-    abort();
++    auto &qp = push_qp[qp_id];
++    if (qp.current + n > qp.max) {
++        return false;
++    }
++    auto cq_ptr = reinterpret_cast<cq_t *>(cq);
++    for (int i = 0; i < n; ++i) {
++        assert(offsets[i] + size <= REMOTE_LOCAL_SIZE);
++        cq_ptr->push_back({tokens[i], paddrs[i], offsets[i], size, qp_id,
++                           req_type::PUSH, i != n - 1});
++    }
++    qp.current += n;
++    return true;
+ }
+ 
+ template bool remote_queue::push_multiple<pipeline_batch_size>(int, int, 
+@@ -200,9 +214,11 @@ int remote_queue::poll(uintptr_t tokens[], int len) {
+             default:
+                 abort();
+         }
+-        tokens[poped] = req.token;
++        if (!req.unsignaled) {
++            tokens[poped] = req.token;
++            poped += 1;
++        }
+         cq_ptr->pop_front();
+-        poped += 1;
+     }
+     return poped;
+ }
+-- 
+2.43.0
+

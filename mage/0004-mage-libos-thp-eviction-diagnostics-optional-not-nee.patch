@@ -1,0 +1,106 @@
+From 00df9f4bc1737840bf5fd2de2205d067088552ad Mon Sep 17 00:00:00 2001
+From: t <t@t>
+Date: Wed, 16 Dec 2026 13:54:13 +0000
+Subject: [PATCH 4/4] mage-libos: --thp eviction diagnostics (optional, not
+ needed for correctness)
+
+Prints with MADV_DDC_PRINT_STAT:
+- age of a 2MB page when it is evicted (time since it was mapped),
+- time from evicting a 2MB block to faulting it back (refault distance;
+  a 64K-entry table indexed by virtual 2MB frame, so it can alias),
+- evict() calls, bytes requested and bytes freed.
+---
+ mage-libos/dilos/core-ddc/mmu-ext.cc |  1 +
+ mage-libos/dilos/core-ddc/thp.cc     | 13 +++++++++++++
+ mage-libos/dilos/core-ddc/thp.hh     |  3 +++
+ 3 files changed, 17 insertions(+)
+
+diff --git a/mage-libos/dilos/core-ddc/mmu-ext.cc b/mage-libos/dilos/core-ddc/mmu-ext.cc
+index f84b89d9b..a72e424f7 100644
+--- a/mage-libos/dilos/core-ddc/mmu-ext.cc
++++ b/mage-libos/dilos/core-ddc/mmu-ext.cc
+@@ -727,6 +727,7 @@ class huge_fault_handling
+         }
+         n_faultin.fetch_add(thp::nr_subpages, std::memory_order_relaxed);
+         thp::stat.swpin.fetch_add(1, std::memory_order_relaxed);
++        thp::diag_swapin(va);
+         (*maj_flts)++;
+     }
+ 
+diff --git a/mage-libos/dilos/core-ddc/thp.cc b/mage-libos/dilos/core-ddc/thp.cc
+index 8fe63babc..21f4fe0b1 100644
+--- a/mage-libos/dilos/core-ddc/thp.cc
++++ b/mage-libos/dilos/core-ddc/thp.cc
+@@ -42,7 +42,12 @@ struct hpage {
+     uintptr_t va = 0;
+     mmu::hw_ptep<1> ptep = mmu::hw_ptep<1>::force(nullptr);
+     bi::list_member_hook<> hook;
++    u64 since = 0;
+ };
++static u64 now_ns() { return std::chrono::duration_cast<std::chrono::nanoseconds>(osv::clock::uptime::now().time_since_epoch()).count(); }
++static int bucket(u64 ns) { return ns < 1000000 ? 0 : ns < 10000000 ? 1 : ns < 100000000 ? 2 : ns < 1000000000 ? 3 : 4; }
++static std::atomic<u64> evicted_at[1 << 16];
++void diag_swapin(uintptr_t va) { u64 t = evicted_at[(va >> 21) & 0xffff].load(); if (t) stat.refault[bucket(now_ns() - t)]++; }
+ using hlist = bi::list<hpage,
+                        bi::member_hook<hpage, bi::list_member_hook<>,
+                                        &hpage::hook>,
+@@ -92,6 +97,9 @@ void print_stat() {
+            stat.swpout.load(), stat.swpout_clean.load(), stat.swpin.load(),
+            stat.swpin_fallback.load(), stat.reactivated.load(),
+            nr_resident.load());
++    printf("diag age_at_evict(<1ms <10ms <100ms <1s >=1s) %lu %lu %lu %lu %lu\n", stat.age[0].load(), stat.age[1].load(), stat.age[2].load(), stat.age[3].load(), stat.age[4].load());
++    printf("diag refault_after_evict(<1ms <10ms <100ms <1s >=1s) %lu %lu %lu %lu %lu\n", stat.refault[0].load(), stat.refault[1].load(), stat.refault[2].load(), stat.refault[3].load(), stat.refault[4].load());
++    printf("diag evict_calls %lu req_MB %lu freed_MB %lu\n", stat.evict_calls.load(), stat.evict_req.load() >> 20, stat.evict_freed.load() >> 20);
+ }
+ 
+ size_t resident_bytes() {
+@@ -130,6 +138,7 @@ void track(void *page, uintptr_t va, mmu::hw_ptep<1> ptep) {
+     assert(!p.hook.is_linked());
+     p.va = va;
+     p.ptep = ptep;
++    p.since = now_ns();
+     SCOPE_LOCK(list_lock);
+     pages.push_back(p);
+     nr_resident.fetch_add(1, std::memory_order_relaxed);
+@@ -235,6 +244,8 @@ static size_t evict_round(unsigned cpu, bool fifo, size_t &scanned) {
+             if (!ptep.compare_exchange(old, remote_pte_full(ptep))) continue;
+             nr_resident.fetch_sub(1, std::memory_order_relaxed);
+             stat.swpout.fetch_add(1, std::memory_order_relaxed);
++            stat.age[bucket(now_ns() - p.since)]++;
++            evicted_at[(p.va >> 21) & 0xffff] = now_ns();
+             thp::free(frame);
+             freed += huge_size;
+             break;
+@@ -257,12 +268,14 @@ size_t evict(size_t bytes) {
+     /* every page at most about twice: once to clear A, once to evict */
+     size_t budget = 2 * nr_resident.load(std::memory_order_relaxed) + max_batch;
+     size_t freed = 0, seen = 0;
++    stat.evict_calls++; stat.evict_req += bytes;
+     while (freed < bytes && seen < budget) {
+         size_t scanned = 0;
+         freed += evict_round(cpu, fifo, scanned);
+         if (!scanned) break;
+         seen += scanned;
+     }
++    stat.evict_freed += freed;
+     return freed;
+ }
+ 
+diff --git a/mage-libos/dilos/core-ddc/thp.hh b/mage-libos/dilos/core-ddc/thp.hh
+index d657fab47..18cfd0707 100644
+--- a/mage-libos/dilos/core-ddc/thp.hh
++++ b/mage-libos/dilos/core-ddc/thp.hh
+@@ -42,7 +42,10 @@ struct counters {
+     std::atomic<u64> fault_alloc, fault_fallback;
+     std::atomic<u64> swpout, swpout_clean, swpin, swpin_fallback;
+     std::atomic<u64> reactivated;
++    /* diagnostics: age of a page when evicted, time from eviction to refault */
++    std::atomic<u64> age[5], refault[5], evict_calls, evict_req, evict_freed;
+ };
++void diag_swapin(uintptr_t va);
+ extern counters stat;
+ 
+ void init();
+-- 
+2.34.1
+

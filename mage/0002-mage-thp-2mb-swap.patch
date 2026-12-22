@@ -1,0 +1,832 @@
+From 3d8d36698ea9c404d294c7a51a3327afd2c80973 Mon Sep 17 00:00:00 2001
+From: THP-project <noreply@example.com>
+Date: Tue, 15 Dec 2026 11:05:59 +0000
+Subject: [PATCH 2/2] mage-libos: --thp, 2MB far memory pages swapped out and
+ in whole
+
+See the comment in core-ddc/thp.hh for the design and its invariants.
+--thp-no-swapin evicts whole but fetches back 4KB at a time.
+---
+ mage-libos/dilos/Makefile               |   1 +
+ mage-libos/dilos/core-ddc/eviction.cc   |  24 +++
+ mage-libos/dilos/core-ddc/mmu-ext.cc    | 186 +++++++++++++++-
+ mage-libos/dilos/core-ddc/options.cc    |   6 +
+ mage-libos/dilos/core-ddc/page.cc       |   3 +-
+ mage-libos/dilos/core-ddc/thp.cc        | 270 ++++++++++++++++++++++++
+ mage-libos/dilos/core-ddc/thp.hh        |  63 ++++++
+ mage-libos/dilos/include/ddc/options.hh |   2 +
+ mage-libos/dilos/include/ddc/page.hh    |   6 +
+ mage-libos/dilos/include/ddc/remote.hh  |   1 +
+ mage-libos/dilos/loader.cc              |   2 +
+ 11 files changed, 561 insertions(+), 3 deletions(-)
+ create mode 100644 mage-libos/dilos/core-ddc/thp.cc
+ create mode 100644 mage-libos/dilos/core-ddc/thp.hh
+
+diff --git a/mage-libos/dilos/Makefile b/mage-libos/dilos/Makefile
+index 6c528d59d..4294a2850 100644
+--- a/mage-libos/dilos/Makefile
++++ b/mage-libos/dilos/Makefile
+@@ -1867,6 +1867,7 @@ ifdef DILOS_ROOT
+ 	objects += core-ddc/dev-vma.o
+ 	objects += core-ddc/page.o
+ 	objects += core-ddc/eviction.o
++	objects += core-ddc/thp.o
+ 	objects += core-ddc/elf.o
+ 	objects += core-ddc/malloc.o
+ 	objects += core-ddc/sem.o
+diff --git a/mage-libos/dilos/core-ddc/eviction.cc b/mage-libos/dilos/core-ddc/eviction.cc
+index 1b5afc9dd..5447943a7 100644
+--- a/mage-libos/dilos/core-ddc/eviction.cc
++++ b/mage-libos/dilos/core-ddc/eviction.cc
+@@ -14,6 +14,7 @@
+ #include "init.hh"
+ #include <ddc/page.hh>
+ #include "pte.hh"
++#include "thp.hh"
+ 
+ // #define NO_SG
+ 
+@@ -187,6 +188,9 @@ class evictor : public memory::shrinker, public cleaner {
+     }
+     size_t request_memory(size_t s, bool hard) override;
+ 
++    // 4KB pages only
++    size_t request_memory_small(size_t s, bool hard);
++
+     size_t request_memory_pipelined(size_t s, bool hard);
+ 
+     size_t _loop_over_clean_slice(size_t cpu_id, 
+@@ -668,7 +672,27 @@ TRACEPOINT(trace_ddc_sync_reclaim_loop_clean, "%d", size_t);
+ TRACEPOINT(trace_ddc_async_evict_slice, "%d", size_t);
+ TRACEPOINT(trace_ddc_async_finalize, "%d", size_t);
+ 
++// Split the demand between 2MB and 4KB pages in proportion to what is resident
+ size_t evictor::request_memory(size_t s, bool hard) {
++    if (!thp::enabled) return request_memory_small(s, hard);
++
++    // Callers ask for as little as 0 bytes while memory is low ("free some")
++    s = std::max(s, slice_size * base_page_size);
++    size_t huge = thp::resident_bytes();
++    size_t small = page_list.active_bytes();
++    size_t freed = 0;
++    if (huge)
++        freed = thp::evict(std::max<size_t>(
++            thp::huge_size, (double)s * huge / (huge + small)));
++    // request_memory_small() loops until it has freed what it was asked for,
++    // so never ask for more than there can be
++    if (freed < s && small)
++        freed += request_memory_small(std::min(s - freed, small / 2), hard);
++    if (!freed) sched::thread::yield();
++    return freed;
++}
++
++size_t evictor::request_memory_small(size_t s, bool hard) {
+ 
+     // NOTE: This method can be invoked concurrently by app threads and 
+     // kernel threads
+diff --git a/mage-libos/dilos/core-ddc/mmu-ext.cc b/mage-libos/dilos/core-ddc/mmu-ext.cc
+index 26f35abc8..00dd41a2f 100644
+--- a/mage-libos/dilos/core-ddc/mmu-ext.cc
++++ b/mage-libos/dilos/core-ddc/mmu-ext.cc
+@@ -10,6 +10,7 @@
+ #include <ddc/elf.hh>
+ #include <ddc/memory.hh>
+ #include <ddc/mmu.hh>
++#include <ddc/options.hh>
+ #include <ddc/remote.hh>
+ #include <ddc/stat.hh>
+ #include <osv/migration-lock.hh>
+@@ -22,6 +23,7 @@
+ #include <ddc/page.hh>
+ #include "prefetcher/general.hh"
+ #include "pte.hh"
++#include "thp.hh"
+ #include "tlb.hh"
+ // DDC PT Operations
+ 
+@@ -156,18 +158,28 @@ struct request_subpage : request_base {
+           metadata(metadata) {}
+ };
+ 
++struct request_huge : request_base {
++    mmu::hw_ptep<1> ptep;
++    request_huge(void *paddr, uintptr_t va, int &to_decrease,
++                 mmu::hw_ptep<1> ptep)
++        : request_base(paddr, va, to_decrease), ptep(ptep) {}
++};
++
+ struct percpu_ctx_t {
+     size_t issued;
+     remote_queue queues;
+     boost::circular_buffer<request_init> req_init;
+     boost::circular_buffer<request_page> req_page;
+     boost::circular_buffer<request_subpage> req_subpage;
++    boost::circular_buffer<request_huge> req_huge;
+     percpu_ctx_t()
+         : issued(0),
+-          queues({max_req_init, max_req_page, max_req_subpage}, {}),
++          queues({max_req_init, max_req_page, max_req_subpage, max_req_huge},
++                 {}),
+           req_init(max_req_init),
+           req_page(max_req_page),
+-          req_subpage(max_req_subpage) {}
++          req_subpage(max_req_subpage),
++          req_huge(max_req_huge) {}
+ };
+ 
+ struct prefetch_stat_t {
+@@ -217,6 +229,7 @@ enum class fetch_type : uint8_t {
+     INIT = 1,
+     PAGE = 2,
+     SUBPAGE = 3,
++    HUGE = 4,
+ };
+ 
+ static inline uintptr_t embed_tag(uintptr_t offset, fetch_type tag) {
+@@ -290,6 +303,24 @@ static void handle_page(unsigned my_cpu_id, uintptr_t va) {
+     trace_ddc_mmu_handle_insert_done();
+ }
+ 
++static void handle_huge(unsigned my_cpu_id, uintptr_t va) {
++    assert(!sched::preemptable());
++    auto &ctx = percpu_ctx[my_cpu_id];
++    auto &req = ctx.req_huge.front();
++    if (req.va != va) abort("thp: completion out of order\n");
++    auto after =
++        make_leaf_pte(req.ptep, mmu::virt_to_phys(req.paddr), ddc_perm);
++    after.set_accessed(true);
++    after.set_dirty(false);
++    // Far memory keeps its copy, so a page that is only read stays clean
++    if (!req.ptep.compare_exchange(protected_pte(req.ptep, my_cpu_id), after))
++        abort("thp: protected entry changed\n");
++    thp::track(req.paddr, va, req.ptep);
++    req.to_decrease -= 1;
++    ctx.issued -= 1;
++    ctx.req_huge.pop_front();
++}
++
+ static void handle_subpage(unsigned my_cpu_id, uintptr_t va) {
+     assert(!sched::preemptable());
+     auto &ctx = percpu_ctx[my_cpu_id];
+@@ -345,6 +376,9 @@ static int do_polling(unsigned my_cpu_id, int &remain) {
+             case fetch_type::SUBPAGE:
+                 handle_subpage(my_cpu_id, get_offset(tokens[i]));
+                 break;
++            case fetch_type::HUGE:
++                handle_huge(my_cpu_id, get_offset(tokens[i]));
++                break;
+             default:
+                 abort();
+         }
+@@ -592,6 +626,129 @@ class fault_handling
+     const uintptr_t _fault_addr;
+ };
+ 
++// Resolves a fault at the 2MB level. Afterwards the entry is either a 2MB page
++// (mapped == true) or a page table (mapped == false, carry on with 4KB).
++class huge_fault_handling
++    : public mmu::vma_operation<mmu::allocate_intermediate_opt::yes,
++                                mmu::skip_empty_opt::no, mmu::account_opt::no> {
++   public:
++    bool mapped = false;
++
++    // Call page() for page tables too instead of walking their 512 entries
++    bool descend(void) { return false; }
++    bool page(mmu::hw_ptep<0> ptep, uintptr_t va) { abort("noreach"); }
++    bool page(mmu::hw_ptep<1> ptep, uintptr_t va) {
++        SCOPE_LOCK(migration_lock);
++        unsigned my_cpu_id = sched::cpu::current()->id;
++        while (true) {
++            auto pte = ptep.read();
++            if (pte.valid()) {
++                mapped = pte.large();
++                return true;
++            }
++            if (is_first(pte)) {
++                first_touch(ptep, va);
++            } else if (is_protected(pte)) {
++                wait(my_cpu_id, get_cpu_id(pte));
++            } else if (is_remote(pte)) {
++                // Get memory before claiming the entry: alloc() can sleep, and
++                // whoever finds the entry protected spins
++                void *page = thp::swapin ? thp::alloc() : nullptr;
++                if (!page)
++                    split_remote(ptep, pte);
++                else if (ptep.compare_exchange(
++                             pte, protected_pte(ptep, my_cpu_id)))
++                    fetch(ptep, va, page, my_cpu_id);
++                else
++                    thp::free(page);
++            } else {
++                abort("thp: unknown entry\n");
++            }
++        }
++    }
++
++   private:
++    void first_touch(mmu::hw_ptep<1> ptep, uintptr_t va) {
++        void *page = thp::alloc();
++        if (!page) {
++            allocate_intermediate_level(ptep);  // no-op if we lost a race
++            thp::stat.fault_fallback.fetch_add(1, std::memory_order_relaxed);
++            return;
++        }
++        memset(page, 0, thp::huge_size);
++        auto pte = make_leaf_pte(ptep, mmu::virt_to_phys(page), ddc_perm);
++        // make_leaf_pte() sets dirty: far memory has no copy yet
++        if (!ptep.compare_exchange(make_empty_pte<1>(), pte)) {
++            thp::free(page);
++            return;
++        }
++        thp::track(page, va, ptep);
++        n_faultin.fetch_add(thp::nr_subpages, std::memory_order_relaxed);
++        thp::stat.fault_alloc.fetch_add(1, std::memory_order_relaxed);
++        (*min_flts)++;
++    }
++
++    void wait(unsigned my_cpu_id, unsigned owner) {
++        // As for 4KB pages: only the owner's CPU can complete the fetch
++        if (owner != my_cpu_id && ++_polls % 1000 == 0)
++            polling_threads[owner].wake();
++        WITH_LOCK(preempt_lock) {
++            int none = 0;
++            if (!do_polling(my_cpu_id, none)) sched::cpu::schedule();
++        }
++    }
++
++    // The entry is protected by us
++    void fetch(mmu::hw_ptep<1> ptep, uintptr_t va, void *page,
++               unsigned my_cpu_id) {
++        int remain = 1;
++        bool queued = false;
++        while (!queued) {
++            WITH_LOCK(preempt_lock) {
++                auto &ctx = percpu_ctx[my_cpu_id];
++                if (!ctx.req_huge.full() &&
++                    ctx.queues.fetch(3, embed_tag(va, fetch_type::HUGE), page,
++                                     va_to_offset(va), thp::huge_size)) {
++                    ctx.req_huge.push_back({page, va, remain, ptep});
++                    ctx.issued += 1;
++                    queued = true;
++                } else {
++                    int none = 0;
++                    if (!do_polling(my_cpu_id, none)) sched::cpu::schedule();
++                }
++            }
++        }
++        WITH_LOCK(preempt_lock) {
++            while (remain > 0) {
++                if (opt_tlb_flush_mode == "patr")
++                    flush_tlb_check_and_flush(my_cpu_id);
++                do_polling(my_cpu_id, remain);
++            }
++        }
++        n_faultin.fetch_add(thp::nr_subpages, std::memory_order_relaxed);
++        thp::stat.swpin.fetch_add(1, std::memory_order_relaxed);
++        (*maj_flts)++;
++    }
++
++    // Far memory is direct mapped, so 512 remote PTEs describe the same data
++    void split_remote(mmu::hw_ptep<1> ptep, mmu::pt_element<1> remote) {
++        void *table = ::memory::alloc_page();
++        auto *pte = static_cast<mmu::pt_element<0> *>(table);
++        for (size_t i = 0; i < thp::nr_subpages; ++i) {
++            auto p = mmu::hw_ptep<0>::force(pte + i);
++            pte[i] = remote_pte_full(p);
++        }
++        if (!ptep.compare_exchange(
++                remote,
++                make_intermediate_pte(ptep, mmu::virt_to_phys(table)))) {
++            ::memory::free_page(table);
++            return;
++        }
++        thp::stat.swpin_fallback.fetch_add(1, std::memory_order_relaxed);
++    }
++    unsigned _polls = 0;
++};
++
+ template <typename T>
+ inline ulong ddc_operate_range(T& mapper, void *start, size_t size) {
+     return mmu::operate_range(mapper, NULL, reinterpret_cast<void *>(start),
+@@ -606,6 +763,13 @@ void vm_fault(uintptr_t addr, exception_frame *ef) {
+ #endif
+     STAT_COUNTING(ddc_page_fault);
+     uintptr_t fault_addr = addr;
++    if (thp::enabled) {
++        huge_fault_handling huge;
++        ddc_operate_range(
++            huge, reinterpret_cast<void *>(align_down(addr, thp::huge_size)),
++            thp::huge_size);
++        if (huge.mapped) return;
++    }
+     addr = align_down(addr, mmu::page_size);
+     fault_handling pto(fault_addr);
+ #ifndef NO_STAT
+@@ -636,6 +800,9 @@ void *mmap(void *addr, size_t length, int prot, int flags, int fd,
+ 
+     size_t mmap_align_bits = (flags >> MAP_ALIGNMENT_SHIFT) & 0xFF;
+     mmap_align_bits = mmap_align_bits < 12 ? 12 : mmap_align_bits;
++    // Regions must not share a 2MB block
++    if (thp::enabled && mmap_align_bits < thp::huge_shift)
++        mmap_align_bits = thp::huge_shift;
+     size_t mmap_align = 1 << mmap_align_bits;
+ 
+     // we do not check MAPED or UNMAPED
+@@ -649,6 +816,8 @@ void *mmap(void *addr, size_t length, int prot, int flags, int fd,
+         allocated = find_hole(start, length, mmap_align);
+ 
+         if (flags & MAP_FIX_FIRST_TWO) {
++            if (thp::enabled)
++                abort("--thp does not support the bitmap mimalloc\n");
+             assert(length == 0x10000000);
+             special = true;
+             // MiMalloc Handling...
+@@ -987,6 +1156,12 @@ class madv_freeing
+ 
+     bool page(mmu::hw_ptep<1> ptep, uintptr_t va) { return false; }
+ 
++    // MADV_FREE is only a hint: leave 2MB pages alone, above all do not split
++    template <int N>
++    bool split_large(mmu::hw_ptep<N> ptep, int level) {
++        return false;
++    }
++
+     // Do nothing because the page are still in the active list
+     // They are not owned by the tlb flush queue
+     void tlb_flush_after(uintptr_t token) override {
+@@ -1068,6 +1243,7 @@ int madvise_free(void *addr, size_t length) {
+ 
+ static mutex_t syscall_mutex;
+ int madvise_pageout(void *addr, size_t length) {
++    if (thp::enabled) abort("MADV_DDC_PAGEOUT is not supported with --thp\n");
+     SCOPE_LOCK(syscall_mutex);
+     // Disable migration for pageout because we use per-core 
+     // remote queue
+@@ -1115,6 +1291,7 @@ int madvise_cooperative_tlb_with_check(unsigned current_cpu){
+ }
+ 
+ int madvise_print_stat() {
++    if (thp::enabled) thp::print_stat();
+     size_t fetched_total = 0;
+     size_t pushed_total = 0;
+     size_t fetched = 0;
+@@ -1280,6 +1457,7 @@ class mlocking
+ 
+ int mlock(const void *addr, size_t len) {
+     trace_ddc_mmu_mlock(addr, len);
++    if (thp::enabled) abort("mlock is not supported with --thp\n");
+     mlocking pto;
+     auto ret = ddc_operate_range(pto, (void *)addr, len);
+     return ret;
+@@ -1597,6 +1775,10 @@ void ddc_init() {
+         percpu_syscall_queue[i].setup();
+     }
+ 
++    if (options::thp) {
++        thp::swapin = !options::thp_no_swapin;
++        thp::init();
++    }
+     evictor_init();
+     prefetcher_init();
+     elf_replacer_init();
+diff --git a/mage-libos/dilos/core-ddc/options.cc b/mage-libos/dilos/core-ddc/options.cc
+index 7126e628c..e25581e7a 100644
+--- a/mage-libos/dilos/core-ddc/options.cc
++++ b/mage-libos/dilos/core-ddc/options.cc
+@@ -12,6 +12,8 @@ int gid_idx;
+ std::string prefetcher;
+ bool no_eviction = false;
+ int cpu_pin = -1;
++bool thp = false;
++bool thp_no_swapin = false;
+ 
+ static void handle_parse_error(const std::string &message) {
+     abort(message.c_str());
+@@ -63,6 +65,10 @@ void parse_cmdline(
+         prefetcher =
+             ::options::extract_option_value(options_values, "prefetcher");
+     }
++    thp = ::options::extract_option_flag(options_values, "thp",
++                                         handle_parse_error);
++    thp_no_swapin = ::options::extract_option_flag(
++        options_values, "thp-no-swapin", handle_parse_error);
+     no_eviction = ::options::extract_option_flag(options_values, "no_eviction",
+                                                  handle_parse_error);
+ }
+diff --git a/mage-libos/dilos/core-ddc/page.cc b/mage-libos/dilos/core-ddc/page.cc
+index 28ed3f13b..afc3727af 100644
+--- a/mage-libos/dilos/core-ddc/page.cc
++++ b/mage-libos/dilos/core-ddc/page.cc
+@@ -172,7 +172,8 @@ size_t page_list_t::get_active_list(size_t hint_list, bool slice, bool reclaim,
+     }
+     
+     // Handle empty list case for slicing
+-    while (slice && !sizes[hint_list]){
++    // Give up after one round: with --thp all 4KB lists can be empty
++    for (size_t i = 0; slice && !sizes[hint_list] && i < max_queues; ++i){
+         hint_list = (hint_list + 1) % max_queues;
+     }
+     return hint_list;
+diff --git a/mage-libos/dilos/core-ddc/thp.cc b/mage-libos/dilos/core-ddc/thp.cc
+new file mode 100644
+index 000000000..8fe63babc
+--- /dev/null
++++ b/mage-libos/dilos/core-ddc/thp.cc
+@@ -0,0 +1,270 @@
++#include "thp.hh"
++
++#include <ddc/memory.hh>
++#include <ddc/mmu.hh>
++#include <ddc/options.hh>
++#include <ddc/remote.hh>
++#include <ddc/stat.hh>
++#include <osv/clock.hh>
++#include <osv/debug.hh>
++#include <osv/mempool.hh>
++#include <osv/migration-lock.hh>
++#include <osv/mutex.h>
++#include <osv/pagealloc.hh>
++#include <osv/preempt-lock.hh>
++#include <osv/sched.hh>
++#include <osv/spinlock.h>
++
++#include <boost/intrusive/list.hpp>
++#include <chrono>
++#include <vector>
++
++#include "pte.hh"
++
++extern std::string opt_lru_mode;
++extern std::string opt_sync_reclaim;
++
++namespace memory {
++void *get_phys_max();
++extern reclaimer reclaimer_thread;
++}  // namespace memory
++
++namespace ddc {
++namespace thp {
++
++bool enabled = false;
++bool swapin = true;
++counters stat;
++
++namespace bi = boost::intrusive;
++
++struct hpage {
++    uintptr_t va = 0;
++    mmu::hw_ptep<1> ptep = mmu::hw_ptep<1>::force(nullptr);
++    bi::list_member_hook<> hook;
++};
++using hlist = bi::list<hpage,
++                       bi::member_hook<hpage, bi::list_member_hook<>,
++                                       &hpage::hook>,
++                       bi::constant_time_size<true>>;
++
++/* physical 2MB frame -> descriptor */
++static std::vector<hpage> *frames;
++
++/*
++ * Resident 2MB pages, oldest first. One list: at 2MB a page is 512 times rarer
++ * than at 4KB, so the contention that made Mage partition its lists is gone.
++ */
++static spinlock_t list_lock;
++static hlist pages;
++static std::atomic<size_t> nr_resident;
++
++struct evict_queue {
++    mutex lock; /* one evictor per CPU queue, so a poll only sees its own */
++    remote_queue rq;
++};
++static std::array<evict_queue, max_cpu> queues;
++
++static void *frame_addr(hpage &p) {
++    return mmu::phys_to_virt(static_cast<mmu::phys>(&p - frames->data())
++                             << huge_shift);
++}
++
++void init() {
++    if (!options::prefetcher.empty() && options::prefetcher != "no")
++        abort("--thp does not support a prefetcher yet\n");
++    spinlock_init(&list_lock);
++    size_t end = mmu::virt_to_phys(memory::get_phys_max());
++    frames = new std::vector<hpage>((end + huge_size - 1) >> huge_shift);
++    for (size_t i = 0; i < sched::cpus.size(); ++i) {
++        queues[i].rq.add_push(max_batch);
++        queues[i].rq.setup();
++    }
++    enabled = true;
++}
++
++void print_stat() {
++    printf("thp_fault_alloc %lu thp_fault_fallback %lu\n"
++           "thp_swpout %lu thp_swpout_clean %lu\n"
++           "thp_swpin %lu thp_swpin_fallback %lu\n"
++           "thp_reactivated %lu thp_resident %lu\n",
++           stat.fault_alloc.load(), stat.fault_fallback.load(),
++           stat.swpout.load(), stat.swpout_clean.load(), stat.swpin.load(),
++           stat.swpin_fallback.load(), stat.reactivated.load(),
++           nr_resident.load());
++}
++
++size_t resident_bytes() {
++    return nr_resident.load(std::memory_order_relaxed) << huge_shift;
++}
++
++void *alloc() {
++    /* Direct reclaim: a few attempts. Waiting for evictors: a few ms. */
++    constexpr auto patience = std::chrono::milliseconds(5);
++    auto start = osv::clock::uptime::now();
++    for (int i = 0;; ++i) {
++        /* leave a reserve: 4KB faults and the kernel share this memory */
++        if (memory::stats::free() > memory::watermark_lo / 2 + huge_size) {
++            void *p = memory::alloc_huge_page(huge_size);
++            if (p) return p;
++        }
++        if (opt_sync_reclaim == "no") {
++            /* Mage's P1: faults never evict, they wait for the evictors, which
++             * only run below the watermark. Above it, memory is fragmented
++             * rather than short, and waiting would not help. */
++            if (memory::stats::free() > memory::watermark_lo ||
++                osv::clock::uptime::now() - start > patience)
++                return nullptr;
++            memory::reclaimer_thread.concurrent_wake_all();
++            sched::thread::yield();
++        } else if (i == 16 || !evict(huge_size)) {
++            return nullptr;
++        }
++    }
++}
++
++void free(void *page) { memory::free_huge_page(page, huge_size); }
++
++void track(void *page, uintptr_t va, mmu::hw_ptep<1> ptep) {
++    hpage &p = (*frames)[mmu::virt_to_phys(page) >> huge_shift];
++    assert(!p.hook.is_linked());
++    p.va = va;
++    p.ptep = ptep;
++    SCOPE_LOCK(list_lock);
++    pages.push_back(p);
++    nr_resident.fetch_add(1, std::memory_order_relaxed);
++}
++
++/* Clear the accessed bit; returns whether it was set. */
++static bool test_clear_accessed(hpage &p) {
++    while (true) {
++        auto old = p.ptep.read();
++        assert(old.valid() && old.large());
++        if (!old.accessed()) return false;
++        auto clean = old;
++        clean.set_accessed(false);
++        if (p.ptep.compare_exchange(old, clean)) return true;
++    }
++}
++
++/*
++ * One eviction round.
++ *
++ * The argument for correctness is Mage's, one level up. The accessed bit (A)
++ * is cleared and *then* all TLBs are flushed, so A == 0 afterwards means that
++ * no TLB holds the translation. Any later access has to walk the page table
++ * and sets A. Hence:
++ *  - clearing the dirty bit while A == 0 cannot lose a write, and
++ *  - the final compare-and-exchange from (A=0, D=0) to "remote" only succeeds
++ *    if nobody touched the page since before it was copied out.
++ */
++static size_t evict_round(unsigned cpu, bool fifo, size_t &scanned) {
++    auto &q = queues[cpu];
++    SCOPE_LOCK(q.lock);
++
++    hpage *batch[max_batch];
++    bool keep[max_batch];
++    size_t n = 0;
++    WITH_LOCK(list_lock) {
++        while (n < max_batch && !pages.empty()) {
++            batch[n++] = &pages.front();
++            pages.pop_front();
++        }
++    }
++    scanned = n;
++    if (!n) return 0;
++
++    /* 1. unmap from the TLBs */
++    bool flush = false;
++    for (size_t i = 0; i < n; ++i) {
++        bool accessed = test_clear_accessed(*batch[i]);
++        flush |= accessed;
++        /* LRU: second chance. FIFO: only if touched again after the flush */
++        keep[i] = accessed && !fifo;
++    }
++    if (flush) mmu::flush_tlb_all();
++
++    /* 2. write back what is dirty */
++    size_t inflight = 0;
++    for (size_t i = 0; i < n; ++i) {
++        if (keep[i]) continue;
++        hpage &p = *batch[i];
++        while (true) {
++            auto old = p.ptep.read();
++            if (old.accessed()) {
++                keep[i] = true;
++                break;
++            }
++            if (!old.dirty()) {
++                stat.swpout_clean.fetch_add(1, std::memory_order_relaxed);
++                break;
++            }
++            auto clean = old;
++            clean.set_dirty(false);
++            if (!p.ptep.compare_exchange(old, clean)) continue;
++            WITH_LOCK(preempt_lock) {
++                bool ok = q.rq.push(0, p.va, frame_addr(p), va_to_offset(p.va),
++                                    huge_size);
++                if (!ok) abort("thp: eviction queue full\n");
++            }
++            ++inflight;
++            break;
++        }
++    }
++    while (inflight) {
++        uintptr_t tokens[max_batch];
++        int done;
++        WITH_LOCK(preempt_lock) { done = q.rq.poll(tokens, inflight); }
++        inflight -= done;
++        if (inflight && !done) sched::thread::yield();
++    }
++
++    /* 3. hand over to far memory, unless touched in the meantime */
++    size_t freed = 0;
++    for (size_t i = 0; i < n; ++i) {
++        hpage &p = *batch[i];
++        while (!keep[i]) {
++            auto old = p.ptep.read();
++            if (old.accessed() || old.dirty()) {
++                keep[i] = true;
++                break;
++            }
++            /* from here on a fault may refetch it: forget the frame first */
++            void *frame = frame_addr(p);
++            auto ptep = p.ptep;
++            if (!ptep.compare_exchange(old, remote_pte_full(ptep))) continue;
++            nr_resident.fetch_sub(1, std::memory_order_relaxed);
++            stat.swpout.fetch_add(1, std::memory_order_relaxed);
++            thp::free(frame);
++            freed += huge_size;
++            break;
++        }
++    }
++    WITH_LOCK(list_lock) {
++        for (size_t i = 0; i < n; ++i)
++            if (keep[i]) {
++                pages.push_back(*batch[i]);
++                stat.reactivated.fetch_add(1, std::memory_order_relaxed);
++            }
++    }
++    return freed;
++}
++
++size_t evict(size_t bytes) {
++    SCOPE_LOCK(migration_lock);
++    unsigned cpu = sched::cpu::current()->id;
++    bool fifo = opt_lru_mode == "static_fifo";
++    /* every page at most about twice: once to clear A, once to evict */
++    size_t budget = 2 * nr_resident.load(std::memory_order_relaxed) + max_batch;
++    size_t freed = 0, seen = 0;
++    while (freed < bytes && seen < budget) {
++        size_t scanned = 0;
++        freed += evict_round(cpu, fifo, scanned);
++        if (!scanned) break;
++        seen += scanned;
++    }
++    return freed;
++}
++
++}  // namespace thp
++}  // namespace ddc
+diff --git a/mage-libos/dilos/core-ddc/thp.hh b/mage-libos/dilos/core-ddc/thp.hh
+new file mode 100644
+index 000000000..d657fab47
+--- /dev/null
++++ b/mage-libos/dilos/core-ddc/thp.hh
+@@ -0,0 +1,63 @@
++#pragma once
++/*
++ * Whole-2MB far memory pages for Mage-LibOS ("--thp").
++ *
++ * A far-memory page directory entry (PDE) is always in one of these states:
++ *
++ *   empty      never touched
++ *   table      512 ordinary 4KB PTEs; handled by the original 4KB code
++ *   large      one local 2MB page, tracked on the list in thp.cc
++ *   remote     the whole 2MB page is in far memory (same encoding as a 4KB
++ *              remote PTE, one level up)
++ *   protected  one CPU is fetching it
++ *
++ * Invariants:
++ *  - "table" is final: nothing here ever removes a page table, so once an
++ *    entry is a table the 4KB paths are safe without extra locking.
++ *  - 4KB code must never walk below an entry that is not a table, because the
++ *    page walker does not check what it follows. vm_fault() therefore goes
++ *    through thp_fault() first.
++ *  - Far memory is direct mapped, so a page evicted as 2MB can be fetched back
++ *    either whole or as 512 separate 4KB pages (--thp-no-swapin, or no free
++ *    2MB block).
++ */
++#include <osv/mmu.hh>
++#include <osv/types.h>
++#include <atomic>
++#include <cstddef>
++
++namespace ddc {
++namespace thp {
++
++constexpr size_t huge_size = mmu::page_size_level(1);
++constexpr size_t huge_shift = 21;
++constexpr size_t nr_subpages = huge_size / mmu::page_size;
++/* pages per eviction round: 16MB, and so 16MB per TLB shootdown */
++constexpr size_t max_batch = 8;
++
++extern bool enabled;
++extern bool swapin; /* false: evict whole, fetch back as 4KB */
++
++struct counters {
++    std::atomic<u64> fault_alloc, fault_fallback;
++    std::atomic<u64> swpout, swpout_clean, swpin, swpin_fallback;
++    std::atomic<u64> reactivated;
++};
++extern counters stat;
++
++void init();
++void print_stat();
++
++/* A 2MB block, reclaiming if needed. nullptr: use 4KB pages instead. */
++void *alloc();
++void free(void *page);
++
++/* Hand a freshly mapped 2MB page to the evictor. Does not sleep. */
++void track(void *page, uintptr_t va, mmu::hw_ptep<1> ptep);
++
++/* Evict about @bytes; returns bytes freed (may be 0). May sleep. */
++size_t evict(size_t bytes);
++size_t resident_bytes();
++
++}  // namespace thp
++}  // namespace ddc
+diff --git a/mage-libos/dilos/include/ddc/options.hh b/mage-libos/dilos/include/ddc/options.hh
+index 07ca33aea..f1e7db6b1 100644
+--- a/mage-libos/dilos/include/ddc/options.hh
++++ b/mage-libos/dilos/include/ddc/options.hh
+@@ -17,6 +17,8 @@ extern int gid_idx;
+ extern std::string prefetcher;
+ extern bool no_eviction;
+ extern int cpu_pin;
++extern bool thp;
++extern bool thp_no_swapin;
+ extern void *prefetcher_init_f;
+ }  // namespace options
+ 
+diff --git a/mage-libos/dilos/include/ddc/page.hh b/mage-libos/dilos/include/ddc/page.hh
+index c895e6f38..8728e281b 100644
+--- a/mage-libos/dilos/include/ddc/page.hh
++++ b/mage-libos/dilos/include/ddc/page.hh
+@@ -188,6 +188,12 @@ class page_list_t {
+             push_pages_inner(pages_dirty, cleans[clean_list_id], clean_list_id, page_status::TRACK_CLEAN, true);
+         }
+     }
++    // Not precise, see sizes[]
++    size_t active_bytes() const {
++        size_t n = 0;
++        for (size_t i = 0; i < max_queues; ++i) n += sizes[i];
++        return n * base_page_size;
++    }
+     void erase_from_active(base_page_t &page) {
+         int list_id = page.list_id;
+         actives[list_id].erase(actives[list_id].iterator_to(page));
+diff --git a/mage-libos/dilos/include/ddc/remote.hh b/mage-libos/dilos/include/ddc/remote.hh
+index d53163f1f..ea44c907c 100644
+--- a/mage-libos/dilos/include/ddc/remote.hh
++++ b/mage-libos/dilos/include/ddc/remote.hh
+@@ -14,6 +14,7 @@ constexpr size_t max_req_per_type = 128;
+ constexpr size_t max_req_init = max_req_per_type;
+ constexpr size_t max_req_page = max_req_per_type;
+ constexpr size_t max_req_subpage = max_req_per_type;
++constexpr size_t max_req_huge = 32;
+ constexpr size_t max_syscall = max_req_per_type;
+ constexpr size_t max_evict = max_req_per_type;
+ 
+diff --git a/mage-libos/dilos/loader.cc b/mage-libos/dilos/loader.cc
+index 603a91d3f..aa10d794f 100644
+--- a/mage-libos/dilos/loader.cc
++++ b/mage-libos/dilos/loader.cc
+@@ -222,6 +222,8 @@ static void usage()
+     std::cout << "  --disable-global-l2   Disable global l2 page allocator\n";
+     std::cout << "  --max-reclaim-threads The number of background reclaim threads\n";
+     // RDMA signaling each one or controlled manually
++    std::cout << "  --thp                 2MB pages in far memory, swapped whole\n";
++    std::cout << "  --thp-no-swapin       with --thp: fetch evicted 2MB pages back as 4KB\n";
+     std::cout << "  --rdma-mode=arg       Enable selective (batch) or individual signal\n";
+ }
+ 
+-- 
+2.43.0
+
