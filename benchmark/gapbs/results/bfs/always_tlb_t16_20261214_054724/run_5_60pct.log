@@ -1,0 +1,55 @@
+============================================================
+Run: 5 | THP: always | Percent: 60% | Limit: 3092376453 bytes
+Date: Mon Dec 14 05:50:31 AM MST 2026
+============================================================
+  [Reclaim] 2. Triggering deterministic swap-out (memory.high = 0)...
+  [Reclaim] WARNING: Swap-out poll timed out (15s). Anon remaining: 180224 bytes.
+  [Reclaim] 3. Evicting clean physical frames from SwapCached...
+  [Reclaim] 4. Setting memory.max = 3092376453 bytes and memory.high = max...
+Reclaim: 15.852 s | RDMA (link) tx=2665194112 B rx=890196 B peak tx=21.029 Gb/s | est swap 2627960832 B
+Resetting Hermit stats...
+Cgroup events BEFORE run:
+low 0
+high 0
+max 54431
+oom 0
+oom_kill 0
+Trial Time:          7.17693
+Trial Time:          2.56694
+Trial Time:          2.64334
+Trial Time:          3.02342
+Trial Time:          2.61768
+Trial Time:          2.83499
+Trial Time:          2.69107
+Trial Time:          2.83556
+Trial Time:          2.86461
+Trial Time:          3.13950
+Trial Time:          3.06509
+Trial Time:          2.79237
+Trial Time:          2.81461
+Trial Time:          2.41975
+Trial Time:          3.15163
+Trial Time:          2.45897
+Average Time:        3.06853
+Waiting for input
+TLB shootdown IPIs (/proc/interrupts): total=16968829 per-cpu=[ 1193755 1173804 1167192 1168466 1168378 1181177 1180016 1172555 1167375 1111311 1058199 1018197 963204 912294 816988 515422 45 75 122 94 63 35 30 32 ]
+perf: tlb_flush=18864192 dtlb_walks=453996079 (load=NaN store=NaN 4k=114571747 2m=332310398)
+RDMA (link): tx=63681798668 B rx=333244642352 B | avg tx=10.371 rx=54.272 Gb/s | peak tx=45.225 rx=76.706 Gb/s
+vmstat delta (pswpin pswpout thp_swpin thp_swpin_fallback thp_swpout thp_swpout_fallback): 80201607 15076854 29675 99758 29233 0
+estimated swap traffic (pswpin+pswpout)*4KiB: 390260576256 B (63.557 Gb/s avg)
+
+Cgroup memory.current AFTER run:
+2882433024
+Cgroup memory.events AFTER run:
+low 0
+high 0
+max 58708
+oom 0
+oom_kill 0
+Hermit stats AFTER run:
+13931911 0 0
+#(On-demand Swapin): 13931911
+#(Prefetch Swapin) : 0
+#(Hiton Swap Cache): 0
+Prefetch Precentage: 0.00
+Prefetch Accuracy  : 0.00

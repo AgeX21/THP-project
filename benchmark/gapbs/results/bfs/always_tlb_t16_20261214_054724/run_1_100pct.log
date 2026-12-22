@@ -1,0 +1,55 @@
+============================================================
+Run: 1 | THP: always | Percent: 100% | Limit: 5153960756 bytes
+Date: Mon Dec 14 05:47:34 AM MST 2026
+============================================================
+  [Reclaim] 2. Triggering deterministic swap-out (memory.high = 0)...
+  [Reclaim] WARNING: Swap-out poll timed out (15s). Anon remaining: 24576 bytes.
+  [Reclaim] 3. Evicting clean physical frames from SwapCached...
+  [Reclaim] 4. Setting memory.max = 5153960756 bytes and memory.high = max...
+Reclaim: 15.886 s | RDMA (link) tx=4628489416 B rx=1607104 B peak tx=36.567 Gb/s | est swap 4563812352 B
+Resetting Hermit stats...
+Cgroup events BEFORE run:
+low 0
+high 0
+max 47883
+oom 0
+oom_kill 0
+Trial Time:          0.66350
+Trial Time:          0.15262
+Trial Time:          0.16288
+Trial Time:          0.15340
+Trial Time:          0.16679
+Trial Time:          0.15965
+Trial Time:          0.15388
+Trial Time:          0.16278
+Trial Time:          0.14431
+Trial Time:          0.16151
+Trial Time:          0.15368
+Trial Time:          0.16127
+Trial Time:          0.16289
+Trial Time:          0.15158
+Trial Time:          0.15407
+Trial Time:          0.15495
+Average Time:        0.18873
+Waiting for input
+TLB shootdown IPIs (/proc/interrupts): total=17717 per-cpu=[ 1005 1116 1097 1055 1124 1090 1134 1120 1085 1111 1080 1160 1143 1133 1149 1077 0 0 6 7 5 7 8 5 ]
+perf: tlb_flush=32098 dtlb_walks=10368791 (load=NaN store=NaN 4k=3743202 2m=6472560)
+RDMA (link): tx=245088 B rx=4736774344 B | avg tx=0.001 rx=12.458 Gb/s | peak tx=0.002 rx=36.923 Gb/s
+vmstat delta (pswpin pswpout thp_swpin thp_swpin_fallback thp_swpout thp_swpout_fallback): 1140287 0 2174 51 0 0
+estimated swap traffic (pswpin+pswpout)*4KiB: 4670615552 B (12.284 Gb/s avg)
+
+Cgroup memory.current AFTER run:
+4577755136
+Cgroup memory.events AFTER run:
+low 0
+high 0
+max 47883
+oom 0
+oom_kill 0
+Hermit stats AFTER run:
+1087 0 0
+#(On-demand Swapin): 1087
+#(Prefetch Swapin) : 0
+#(Hiton Swap Cache): 0
+Prefetch Precentage: 0.00
+Prefetch Accuracy  : 0.00

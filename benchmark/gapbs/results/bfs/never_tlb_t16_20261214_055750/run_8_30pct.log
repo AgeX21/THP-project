@@ -1,0 +1,55 @@
+============================================================
+Run: 8 | THP: never | Percent: 30% | Limit: 1546188226 bytes
+Date: Mon Dec 14 06:02:50 AM MST 2026
+============================================================
+  [Reclaim] 2. Triggering deterministic swap-out (memory.high = 0)...
+  [Reclaim] WARNING: Swap-out poll timed out (15s). Anon remaining: 122880 bytes.
+  [Reclaim] 3. Evicting clean physical frames from SwapCached...
+  [Reclaim] 4. Setting memory.max = 1546188226 bytes and memory.high = max...
+Reclaim: 16.425 s | RDMA (link) tx=208500 B rx=3100 B peak tx=0.002 Gb/s | est swap 204800 B
+Resetting Hermit stats...
+Cgroup events BEFORE run:
+low 0
+high 0
+max 105247
+oom 0
+oom_kill 0
+Trial Time:          2.31238
+Trial Time:          1.99118
+Trial Time:          1.90795
+Trial Time:          2.37458
+Trial Time:          2.28575
+Trial Time:          1.86757
+Trial Time:          1.88937
+Trial Time:          2.02678
+Trial Time:          2.32006
+Trial Time:          2.11959
+Trial Time:          2.05614
+Trial Time:          2.12903
+Trial Time:          2.36859
+Trial Time:          2.04359
+Trial Time:          2.25923
+Trial Time:          2.30404
+Average Time:        2.14099
+Waiting for input
+TLB shootdown IPIs (/proc/interrupts): total=39043692 per-cpu=[ 2580956 2570162 2576711 2578847 2568701 2581765 2575221 2585043 2560025 2557044 2537879 2513374 2466989 2361415 2117028 1312280 20 82 107 13 12 7 3 8 ]
+perf: tlb_flush=41935425 dtlb_walks=1430817408 (load=NaN store=NaN 4k=1395606050 2m=12584400)
+RDMA (link): tx=5020789212 B rx=127884497900 B | avg tx=1.164 rx=29.641 Gb/s | peak tx=1.815 rx=33.843 Gb/s
+vmstat delta (pswpin pswpout thp_swpin thp_swpin_fallback thp_swpout thp_swpout_fallback): 30746435 658406 0 0 0 0
+estimated swap traffic (pswpin+pswpout)*4KiB: 128634228736 B (29.814 Gb/s avg)
+
+Cgroup memory.current AFTER run:
+1344729088
+Cgroup memory.events AFTER run:
+low 0
+high 0
+max 105959
+oom 0
+oom_kill 0
+Hermit stats AFTER run:
+30746435 0 0
+#(On-demand Swapin): 30746435
+#(Prefetch Swapin) : 0
+#(Hiton Swap Cache): 0
+Prefetch Precentage: 0.00
+Prefetch Accuracy  : 0.00

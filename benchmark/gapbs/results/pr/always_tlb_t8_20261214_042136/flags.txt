@@ -1,0 +1,19 @@
+date:                Mon Dec 14 04:21:37 AM MST 2026
+kernel:              5.14.0-rc5-hermit #1 SMP Sat Dec 12 21:42:00 MST 2026
+rswap_client:        loaded
+swap:                /dev/hermitrdma(partition, used 4096 kB) 
+backend:             RDMA_BLK
+thp_swapin:          Y
+speculative_lock:    N
+thp_enabled:         [always] madvise never
+thp_defrag:          madvise
+khugepaged_defrag:   0
+smt:                 off
+governor:            
+cgroup:              /sys/fs/cgroup/hermit cpus=0-7 mems=0 max=515395584 high=max
+vmstat:              pswpin=666178089 pswpout=631928058 thp_swpout=1233643 thp_swpout_fallback=0 thp_swpin=1228176 thp_swpin_fallback=70489 
+tainted:             12288
+cpu_vendor:          AuthenticAMD (AMD EPYC 7402P 24-Core Processor)
+perf_events:         tlb:tlb_flush,cpu/event=0x45,umask=0xf0,name=dtlb_walks/,cpu/event=0x45,umask=0x10,name=dtlb_walks_4k/,cpu/event=0x45,umask=0x40,name=dtlb_walks_2m/
+rdma_counters:       /sys/class/infiniband/rocep65s0f0/ports/1
+threads:             8 on CPUs 0-7 (helper CPUs: 8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23)

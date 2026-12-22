@@ -1,0 +1,55 @@
+============================================================
+Run: 7 | THP: always | Percent: 40% | Limit: 2061584302 bytes
+Date: Mon Dec 14 05:13:21 AM MST 2026
+============================================================
+  [Reclaim] 2. Triggering deterministic swap-out (memory.high = 0)...
+  [Reclaim] WARNING: Swap-out poll timed out (15s). Anon remaining: 49152 bytes.
+  [Reclaim] 3. Evicting clean physical frames from SwapCached...
+  [Reclaim] 4. Setting memory.max = 2061584302 bytes and memory.high = max...
+Reclaim: 15.786 s | RDMA (link) tx=1444294780 B rx=512800 B peak tx=11.384 Gb/s | est swap 1424109568 B
+Resetting Hermit stats...
+Cgroup events BEFORE run:
+low 0
+high 0
+max 14031
+oom 0
+oom_kill 0
+Trial Time:          5.80157
+Trial Time:          3.36109
+Trial Time:          3.41214
+Trial Time:          3.79086
+Trial Time:          3.10513
+Trial Time:          3.66356
+Trial Time:          3.22116
+Trial Time:          3.49399
+Trial Time:          3.38722
+Trial Time:          3.47058
+Trial Time:          3.51722
+Trial Time:          3.41230
+Trial Time:          3.66693
+Trial Time:          3.32835
+Trial Time:          3.44668
+Trial Time:          3.09585
+Average Time:        3.57341
+Waiting for input
+TLB shootdown IPIs (/proc/interrupts): total=13470030 per-cpu=[ 290927 1258909 1523064 309302 1681233 1680494 1168891 1673264 796631 1061736 483652 404039 698681 143675 288632 6450 56 43 106 90 71 22 35 27 ]
+perf: tlb_flush=15583836 dtlb_walks=707785989 (load=NaN store=NaN 4k=377468523 2m=318657563)
+RDMA (link): tx=53443086396 B rx=253865674024 B | avg tx=7.474 rx=35.504 Gb/s | peak tx=45.532 rx=52.466 Gb/s
+vmstat delta (pswpin pswpout thp_swpin thp_swpin_fallback thp_swpout thp_swpout_fallback): 61087044 12471499 24163 52150 24276 0
+estimated swap traffic (pswpin+pswpout)*4KiB: 301295792128 B (42.138 Gb/s avg)
+
+Cgroup memory.current AFTER run:
+1848082432
+Cgroup memory.events AFTER run:
+low 0
+high 0
+max 18939
+oom 0
+oom_kill 0
+Hermit stats AFTER run:
+22014788 0 0
+#(On-demand Swapin): 22014788
+#(Prefetch Swapin) : 0
+#(Hiton Swap Cache): 0
+Prefetch Precentage: 0.00
+Prefetch Accuracy  : 0.00
