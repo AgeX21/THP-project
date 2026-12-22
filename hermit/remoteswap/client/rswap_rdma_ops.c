@@ -492,15 +492,34 @@ static int rswap_blk_rdma_xfer_one(struct page *page, unsigned int page_off,
 	return req.status == IB_WC_SUCCESS ? 0 : -EIO;
 }
 
+/*
+ * Largest single RDMA transfer, in KB (0 = no limit: one 2 MB WR per THP).
+ * A 2 MB READ makes the memory node send ~512 back-to-back packets; with 8
+ * threads faulting at once that overflowed the host NIC's receive buffer
+ * (rx_discards_phy) on some nodes. Smaller pieces, sent one after the other,
+ * keep each burst small for a few extra round trips (a few us each) per THP.
+ */
+static unsigned int xfer_max_kb = 512;
+module_param(xfer_max_kb, uint, 0644);
+MODULE_PARM_DESC(xfer_max_kb, "Max KB per RDMA transfer, a THP is split into pieces this size (0 = whole THP)");
+
 static int rswap_blk_rdma_xfer(struct page *page, unsigned int page_off,
 			       unsigned int len, u64 off, bool write)
 {
 	const u64 chunk_size = (u64)1 << CHUNK_SHIFT;
+	/* Read once: the parameter can change at runtime (0644). Whole pages. */
+	unsigned int max_kb = READ_ONCE(xfer_max_kb);
+	unsigned int piece = max_kb ? max_t(unsigned int, PAGE_SIZE,
+					    round_down(max_kb << 10, PAGE_SIZE))
+				    : UINT_MAX;
 
 	while (len) {
 		unsigned int n =
-			min_t(u64, len, chunk_size - (off & CHUNK_MASK));
-		int ret = rswap_blk_rdma_xfer_one(page, page_off, n, off, write);
+			min_t(u64, min(len, piece), chunk_size - (off & CHUNK_MASK));
+		/* Keep page_off inside the first page: map from the right subpage. */
+		struct page *p = nth_page(page, page_off >> PAGE_SHIFT);
+		int ret = rswap_blk_rdma_xfer_one(p, page_off & ~PAGE_MASK, n,
+						  off, write);
 
 		if (ret)
 			return ret;

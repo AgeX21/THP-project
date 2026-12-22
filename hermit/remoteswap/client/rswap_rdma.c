@@ -8,6 +8,16 @@ int num_queues; // Total #(queues)
 char *server_ip; // the memory server ip
 uint16_t server_port; // the memory server port
 
+/*
+ * RC retransmit timeout: 4.096 us * 2^ack_timeout. rdma_cm's RoCE default is
+ * 2^19 (~2.1 s), so every packet the host NIC drops (rx_discards_phy) froze
+ * the faulting CPU, with interrupts off, for ~2 s. 14 = ~67 ms, still far
+ * above the link's few-us round trip. 0 keeps the rdma_cm default.
+ */
+static unsigned int ack_timeout = 14;
+module_param(ack_timeout, uint, 0444);
+MODULE_PARM_DESC(ack_timeout, "RC ack timeout exponent (4.096us * 2^n), 0 = rdma_cm default (19 on RoCE)");
+
 // Debug
 u64 rmda_ops_count = 0;
 u64 cq_notify_count = 0;
@@ -567,6 +577,16 @@ int rswap_connect_remote_memory_server(
 	if (ret) {
 		pr_err("%s: post a 2-sided RDMA message error \n", __func__);
 		goto err;
+	}
+
+	if (ack_timeout) {
+		ret = rdma_set_ack_timeout(rdma_queue->cm_id, ack_timeout);
+		if (ret)
+			pr_warn("%s: rdma_set_ack_timeout(%u) failed: %d, keeping the default\n",
+				__func__, ack_timeout, ret);
+		else if (rdma_queue_inx == 0)
+			pr_info("%s: ack timeout 2^%u * 4.096us\n", __func__,
+				ack_timeout);
 	}
 
 	ret = rdma_connect(rdma_queue->cm_id, &conn_param);
