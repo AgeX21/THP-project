@@ -1,0 +1,244 @@
+--- a/include/linux/hermit.h
++++ b/include/linux/hermit.h
+@@ -23,6 +23,7 @@
+ 	HMT_LAZY_POLL,
+ 	HMT_APT_RECLAIM,
+ 	HMT_THP_SWAPIN, /* swap in a whole THP when its 512 swap slots are intact */
++	HMT_THP_KEEP_SWAP, /* THP swap-in on a read fault keeps the swap copy */
+ 	NUM_HMT_CTL_FLAGS
+ };
+ 
+--- a/include/linux/swap.h
++++ b/include/linux/swap.h
+@@ -580,6 +580,7 @@
+ extern int page_swapcount(struct page *);
+ extern int __swap_count(swp_entry_t entry);
+ extern bool swap_entries_exclusive(swp_entry_t entry, unsigned int nr);
++extern bool swap_entries_to_swapcache(swp_entry_t entry, unsigned int nr);
+ extern int __swp_swapcount(swp_entry_t entry);
+ extern int swp_swapcount(swp_entry_t entry);
+ extern struct swap_info_struct *page_swap_info(struct page *);
+@@ -773,6 +774,12 @@
+ {
+ 	return false;
+ }
++
++static inline bool swap_entries_to_swapcache(swp_entry_t entry,
++					     unsigned int nr)
++{
++	return false;
++}
+ 
+ static inline int __swp_swapcount(swp_entry_t entry)
+ {
+--- a/include/linux/vm_event_item.h
++++ b/include/linux/vm_event_item.h
+@@ -105,6 +105,7 @@
+ 		THP_SWPOUT_FALLBACK,
+ 		THP_SWPIN, /* [THP swap-in] whole THP read from swap in one I/O */
+ 		THP_SWPIN_FALLBACK, /* [THP swap-in] gave up, fell back to 4 KB swap-in */
++		THP_SWPIN_CLEAN, /* [THP swap-in] kept the swap copy, mapped clean */
+ #endif
+ #ifdef CONFIG_MEMORY_BALLOON
+ 		BALLOON_INFLATE,
+--- a/mm/hermit.c
++++ b/mm/hermit.c
+@@ -35,6 +35,7 @@
+ 	"lazy_poll",
+ 	"apt_reclaim",
+ 	"thp_swapin",
++	"thp_swapin_keep_swap",
+ };
+ 
+ unsigned hmt_ctl_vars[NUM_HMT_CTL_VARS];
+--- a/mm/khugepaged.c
++++ b/mm/khugepaged.c
+@@ -1288,6 +1288,13 @@
+ 	pmd_t *pmd, _pmd;
+ 	pte_t *pte;
+ 	bool soft_dirty, intact;
++	/*
++	 * Keep the swap copy (see the end of this function) only on a read
++	 * fault: a write fault would drop it again right away.
++	 */
++	bool keep_swap = hmt_ctl_flag(HMT_THP_KEEP_SWAP) &&
++			 !(vmf->flags & FAULT_FLAG_WRITE);
++	bool locked = false;
+ 	int i;
+ 
+ 	/*
+@@ -1371,6 +1378,12 @@
+ 	set_page_private(new_page, 0);
+ 	if (unlikely(!PageUptodate(new_page)))
+ 		goto release_page;
++	/*
++	 * add_to_swap_cache() wants the page locked. The read completion
++	 * unlocked it, and nobody else knows the page yet, so this succeeds.
++	 */
++	if (keep_swap)
++		locked = keep_swap = trylock_page(new_page);
+ 
+ 	mmap_write_lock(mm);
+ 	if (hugepage_vma_revalidate(mm, haddr, &vma))
+@@ -1402,9 +1415,17 @@
+ 	spin_lock(pte_ptl);
+ 	intact = thp_swapin_ptes_intact(pte, base, &soft_dirty) &&
+ 		 swap_entries_exclusive(base, HPAGE_PMD_NR);
+-	if (intact)
++	if (intact) {
++		/*
++		 * Past this point nothing fails, so the slots can change hands
++		 * now, while the PTEs that reference them are still locked.
++		 */
++		if (keep_swap)
++			keep_swap = swap_entries_to_swapcache(base,
++							      HPAGE_PMD_NR);
+ 		for (i = 0; i < HPAGE_PMD_NR; i++)
+ 			pte_clear(mm, haddr + i * PAGE_SIZE, pte + i);
++	}
+ 	spin_unlock(pte_ptl);
+ 	pte_unmap(pte);
+ 
+@@ -1423,8 +1444,16 @@
+ 	smp_wmb();
+ 	pgtable = pmd_pgtable(_pmd);
+ 	_pmd = mk_huge_pmd(new_page, vma->vm_page_prot);
+-	/* the swap copy is dropped below, so the page is the only copy: dirty */
+-	_pmd = maybe_pmd_mkwrite(pmd_mkdirty(_pmd), vma);
++	/*
++	 * Keeping the swap copy: map the page clean and read-only, like
++	 * do_swap_page() does for a read fault. The first write faults into
++	 * do_huge_pmd_wp_page(), whose reuse_swap_page() drops the swap copy
++	 * and dirties the page. Until then reclaim can drop the page without
++	 * writing it back. Otherwise the swap copy is dropped below, so the
++	 * page is the only copy: dirty.
++	 */
++	if (!keep_swap)
++		_pmd = maybe_pmd_mkwrite(pmd_mkdirty(_pmd), vma);
+ 	if (soft_dirty)
+ 		_pmd = pmd_mksoft_dirty(_pmd);
+ 
+@@ -1441,13 +1470,40 @@
+ 	add_mm_counter(mm, MM_ANONPAGES, HPAGE_PMD_NR);
+ 	add_mm_counter(mm, MM_SWAPENTS, -HPAGE_PMD_NR);
+ 
+-	/*
+-	 * Release the slots. swap_free() also drops the memcg swap charge of
+-	 * each entry (swap_entry_free() -> mem_cgroup_uncharge_swap()), so
+-	 * nothing else to uncharge here.
+-	 */
+-	for (i = 0; i < HPAGE_PMD_NR; i++)
+-		swap_free(swp_entry(swp_type(base), swp_offset(base) + i));
++	if (keep_swap) {
++		/*
++		 * The slots already carry SWAP_HAS_CACHE: put the page in the
++		 * swap cache. The slots keep their memcg swap charge until
++		 * they are freed, as for any swap-cache page under cgroup v2.
++		 * The xarray nodes usually exist already (they held the shadow
++		 * entries of the last eviction), so no sleeping allocation is
++		 * needed under the mmap_lock.
++		 */
++		if (!add_to_swap_cache(new_page, base,
++				       GFP_NOWAIT | __GFP_NOWARN, NULL)) {
++			count_vm_event(THP_SWPIN_CLEAN);
++		} else {
++			/*
++			 * No swap cache after all: release the slots (and
++			 * their memcg swap charge), and the page is the only
++			 * copy. The clean read-only PMD is fine: the first
++			 * write makes it writable, reclaim writes it out.
++			 */
++			put_swap_page(new_page, base);
++			SetPageDirty(new_page);
++		}
++	} else {
++		/*
++		 * Release the slots. swap_free() also drops the memcg swap
++		 * charge of each entry (swap_entry_free() ->
++		 * mem_cgroup_uncharge_swap()), so nothing else to uncharge.
++		 */
++		for (i = 0; i < HPAGE_PMD_NR; i++)
++			swap_free(swp_entry(swp_type(base),
++					    swp_offset(base) + i));
++	}
++	if (locked)
++		unlock_page(new_page);
+ 
+ 	count_vm_event(THP_SWPIN);
+ 	count_vm_event(PGMAJFAULT);
+@@ -1458,6 +1514,8 @@
+ 
+ out_up_write_free:
+ 	mmap_write_unlock(mm);
++	if (locked)
++		unlock_page(new_page);
+ release_page:
+ 	mem_cgroup_uncharge(new_page);
+ 	put_page(new_page);
+--- a/mm/swapfile.c
++++ b/mm/swapfile.c
+@@ -1511,6 +1511,54 @@
+ 	return true;
+ }
+ 
++/*
++ * [THP swap-in] Hand the SWAPFILE_CLUSTER slots of a swapped-out THP over to
++ * the swap cache, for hermit_thp_swapin() to keep the swap copy: each slot
++ * gives up the reference of its PTE (the caller is about to clear the PTEs)
++ * and takes SWAP_HAS_CACHE instead. Same as swapcache_prepare() followed by
++ * swap_free() on every slot, but done at once, so nobody sees the slots half
++ * converted.
++ *
++ * The cluster is marked huge again: put_swap_page() cleared the mark when it
++ * last evicted this THP, and needs it to release all slots of the THP at
++ * once, both when reclaim drops the clean THP and when a write fault drops
++ * the swap copy (reuse_swap_page() -> delete_from_swap_cache()).
++ *
++ * Changes nothing and returns false unless every slot is referenced exactly
++ * once and is not in the swap cache. The caller holds the lock of the page
++ * table that maps the slots, and a reference on the swap device. Undo with
++ * put_swap_page() on the (never cached) THP.
++ */
++bool swap_entries_to_swapcache(swp_entry_t entry, unsigned int nr)
++{
++	struct swap_info_struct *si = swp_swap_info(entry);
++	unsigned long offset = swp_offset(entry);
++	struct swap_cluster_info *ci;
++	unsigned char *map;
++	unsigned int i;
++
++	/* without THP_SWAP, put_swap_page() would release only one slot */
++	if (!IS_ENABLED(CONFIG_THP_SWAP) || nr != SWAPFILE_CLUSTER)
++		return false;
++	if (!si || !si->cluster_info || offset % SWAPFILE_CLUSTER ||
++	    offset + nr > READ_ONCE(si->max))
++		return false;
++
++	ci = lock_cluster(si, offset);
++	map = si->swap_map + offset;
++	for (i = 0; i < nr; i++) {
++		if (map[i] != 1) {
++			unlock_cluster(ci);
++			return false;
++		}
++	}
++	for (i = 0; i < nr; i++)
++		map[i] = SWAP_HAS_CACHE;
++	cluster_set_flag(ci, ci->flags | CLUSTER_FLAG_HUGE);
++	unlock_cluster(ci);
++	return true;
++}
++
+ static int swap_swapcount(struct swap_info_struct *si, swp_entry_t entry)
+ {
+ 	int count = 0;
+--- a/mm/vmstat.c
++++ b/mm/vmstat.c
+@@ -1306,6 +1306,7 @@
+ 	"thp_swpout_fallback",
+ 	"thp_swpin",
+ 	"thp_swpin_fallback",
++	"thp_swpin_clean",
+ #endif
+ #ifdef CONFIG_MEMORY_BALLOON
+ 	"balloon_inflate",
