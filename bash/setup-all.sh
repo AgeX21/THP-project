@@ -18,7 +18,7 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 ./manage-khugepaged.sh disable --thp-mode madvise
 ./setup-cgroup.sh
 
-./verify-environment-setup.sh --cpus 0-7
+./verify-environment-setup.sh --cpus "$(cat /sys/devices/system/node/node0/cpulist)"
 
 #../hermit/remoteswap/client/script.sh install
 DISK_NAME=hermitdram ../hermit/remoteswap/client/script.sh install

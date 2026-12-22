@@ -3,18 +3,29 @@
 #   1. hermit-thp-swapin.patch    base modification (THP swap-in)
 #   2. hermit-memcg-fixes.patch   fixes (memcg lock init/irq handling)
 #   3. hermit-lock-owner-fixes.patch  fixes (page double unlock, NULL mm->owner)
+#   4. hermit-thp-swapin-keep-swap.patch  keep the swap copy on a read-fault THP swap-in
+#      (less swap-out write-back; debugfs flag thp_swapin_keep_swap, off by default).
+#      It changes lines of patch 1, so it must come after it.
 # Idempotent: a patch that is already applied is skipped.
 # Usage: ./apply-patches.sh [kernel-source-dir]   (default: ../linux-5.14-rc5)
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$(cd "${1:-$HERE/../linux-5.14-rc5}" && pwd)"
-PATCHES=(hermit-thp-swapin.patch hermit-memcg-fixes.patch hermit-lock-owner-fixes.patch)
+PATCHES=(hermit-thp-swapin.patch hermit-memcg-fixes.patch hermit-lock-owner-fixes.patch
+         hermit-thp-swapin-keep-swap.patch)
+
+is_applied() {
+    patch -p1 -R --dry-run -s -f < "$HERE/$1" >/dev/null 2>&1
+}
 
 cd "$SRC"
 for p in "${PATCHES[@]}"; do
     f="$HERE/$p"
-    if patch -p1 -R --dry-run -s -f < "$f" >/dev/null 2>&1; then
+    # keep-swap edits lines that hermit-thp-swapin added, so once keep-swap is in, the
+    # swap-in patch no longer reverses cleanly on its own: count it as applied then.
+    if is_applied "$p" ||
+       { [[ $p == hermit-thp-swapin.patch ]] && is_applied hermit-thp-swapin-keep-swap.patch; }; then
         echo "skip   $p (already applied)"
     elif patch -p1 --dry-run -s -f < "$f" >/dev/null 2>&1; then
         patch -p1 -s < "$f"

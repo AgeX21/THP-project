@@ -3,8 +3,10 @@ set -euo pipefail
 
 CGROUP_ROOT="/sys/fs/cgroup"
 HERMIT_CGROUP="${CGROUP_ROOT}/hermit"
+# Benchmark CPUs = all of NUMA node 0 (0-47 on rs3labsrv10), memory from node 0 only.
+BENCH_CPUS="$(cat /sys/devices/system/node/node0/cpulist)"
 
-echo "=== Creating cgroup v2 'hermit' for Cores 0-7 ==="
+echo "=== Creating cgroup v2 'hermit' for CPUs ${BENCH_CPUS} (NUMA node 0) ==="
 
 # 1. Enable controllers in root
 for ctrl in "+cpuset" "+memory"; do
@@ -16,8 +18,8 @@ done
 # 2. Create hermit directory
 sudo mkdir -p "$HERMIT_CGROUP"
 
-# 3. Assign Cores 0-7 and NUMA Node 0
-echo "0-7" | sudo tee "${HERMIT_CGROUP}/cpuset.cpus" > /dev/null
+# 3. Assign the node-0 CPUs and NUMA Node 0
+echo "$BENCH_CPUS" | sudo tee "${HERMIT_CGROUP}/cpuset.cpus" > /dev/null
 echo "0"   | sudo tee "${HERMIT_CGROUP}/cpuset.mems" > /dev/null
 
 # 4. Kernel 5.14 vs 6.1+ partition compatibility

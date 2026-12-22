@@ -84,7 +84,7 @@ What `kernel` does, and why:
   the driver of every NIC/disk the node uses. Without this the node boots with no network.
   BTF and debug info are off (faster build, smaller `/boot`);
 - builds out of tree in `/mydata/hermit-build`, installs, adds boot params
-  `transparent_hugepage=madvise nosmt nohz_full=0-13 irqaffinity=14-… mitigations=off`, and arms
+  `transparent_hugepage=madvise nosmt nohz_full=<node-0 CPUs> irqaffinity=<other CPUs> mitigations=off`, and arms
   the Hermit kernel for the next boot only.
 
 ### 3. Host: after the reboot
@@ -146,8 +146,9 @@ module cannot be rebuilt, so park compressed copies on the root disk first.
 
 ## Known differences from rs3labsrv4
 
-- CPU layout: the scripts hard-code CPUs 0-7 on NUMA node 0 and IRQs on 8-55. `setup-host.sh layout`
-  warns if this node numbers CPUs differently. r650 has 72 cores, so CPUs 56-71 get no IRQs.
+- CPU layout: the hermit cgroup and `nohz_full` get every CPU of NUMA node 0 (0-47 on rs3labsrv10);
+  IRQs and helper tools go to the other CPUs. The harnesses pin N threads to CPUs 0..N-1, so up to
+  the node-0 size. `setup-host.sh layout` prints both lists and warns if node 0 is not a 0-N range.
 - In-tree mlx5/RDMA drivers instead of MLNX_OFED 5.4 DKMS.
 - `RMGRID_CPU_FREQ` differs (base clock of the CPU).
 - Results are not directly comparable with `results-so-far` numbers; rerun the baselines here.

@@ -19,39 +19,41 @@ set -Eeuo pipefail
 REPO="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC="$REPO/hermit/linux-5.14-rc5"            # bash/run-gapbs*.sh expect the tree here
 BUILD="${BUILD:-/mydata/hermit-build}"
+KCC="gcc-11"    # Linux 5.14 does not build with newer GCC (12+: -Werror in objtool; 15: C23 bool/false)
+KMAKE=(make CC="$KCC" HOSTCC="$KCC")
 NO_OFA="/mydata/ofa-none"                     # empty stand-in for MLNX_OFED (see build_rswap)
 KVER="5.14.0-rc5-hermit"
 GRUB_ENTRY="Advanced options for Ubuntu>Ubuntu, with Linux ${KVER}"
-BENCH_CPUS="0-7"
-NOHZ_CPUS="0-13"                              # same as rs3labsrv4
+# Benchmarks get every CPU of NUMA node 0 (0-47 on rs3labsrv10); IRQs, helpers and Hermit's
+# swap threads (highest CPU numbers) use the rest. bash/setup-cgroup.sh and
+# bash/disable-cpu-irq.sh read the same node-0 list.
+BENCH_CPUS="$(cat /sys/devices/system/node/node0/cpulist)"
+NOHZ_CPUS="$BENCH_CPUS"
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 step() { echo; echo "=== $* ==="; }
 
 phys_cores() { lscpu -p=CORE,SOCKET | grep -v '^#' | sort -u | wc -l; }
 # Online CPUs = what rswap-server must be given. NOT `nproc`: that is the calling shell's allowed set,
-# which shrinks to 16 once the 'hermit' cgroup partition takes CPUs 0-7 away from the rest.
+# which shrinks once the 'hermit' cgroup partition takes the node-0 CPUs away from the rest.
 online_cpus() { lscpu -p=CPU -b | grep -vc '^#'; }
+# Online CPUs outside NUMA node 0, as a range list (48-95).
+housekeeping_cpus() {
+    lscpu -p=CPU,NODE -b | awk -F, '!/^#/ && $2 != 0 {print $1}' | sort -n |
+        awk 'NR==1 {s=p=$1; next} $1==p+1 {p=$1; next} {o=o (s==p ? s : s"-"p) ","; s=p=$1}
+             END {if (NR) print o (s==p ? s : s"-"p)}'
+}
 
 layout() {
     step "CPU / NUMA layout"
     lscpu | grep -E 'Model name|Socket|Core\(s\) per|Thread\(s\) per|NUMA node[0-9]* CPU'
     echo "physical cores: $(phys_cores), online CPUs: $(online_cpus)"
-    # The harness pins benchmarks to CPUs 0-7 + NUMA node 0 and keeps nohz_full on 0-13.
-    # Some machines number CPUs alternately across sockets (0,2,4.. on node 0); then those ranges are wrong.
-    local bad
-    bad=$(lscpu -p=CPU,NODE | grep -v '^#' | awk -F, '$1<=13 && $2!=0 {print $1}' | tr '\n' ' ')
-    if [[ -n "$bad" ]]; then
-        echo "WARNING: CPUs ${bad}are NOT on NUMA node 0. bash/setup-cgroup.sh (0-7, mems 0),"
-        echo "         nohz_full=${NOHZ_CPUS} and bash/disable-cpu-irq.sh (8-55) need new ranges here."
-    else
-        echo "OK: CPUs 0-13 are all on NUMA node 0."
-    fi
-    local p; p=$(phys_cores)
-    if (( p != 56 )); then
-        echo "NOTE: bash/disable-cpu-irq.sh hard-codes housekeeping CPUs 8-55 (56 cores);"
-        echo "      this node has ${p} physical cores, so CPUs 56-$((p-1)) get no IRQs (harmless, but not identical)."
-    fi
+    # Benchmarks (hermit cgroup, nohz_full) run on NUMA node 0; IRQs and helpers on the other CPUs.
+    local hk; hk=$(housekeeping_cpus)
+    echo "benchmark CPUs (node 0, nohz_full): ${BENCH_CPUS} | IRQ/housekeeping CPUs: ${hk:-none}"
+    [[ -n "$hk" ]] || echo "WARNING: only one NUMA node: no CPU left for IRQs, helpers and Hermit's swap threads."
+    [[ "$BENCH_CPUS" == 0-* ]] ||
+        echo "WARNING: node 0 is not a 0-N range (${BENCH_CPUS}): harnesses pin threads to CPUs 0..threads-1."
 }
 
 get_tree() {
@@ -104,7 +106,7 @@ config_kernel() {
         echo "driver $drv -> CONFIG_$opt=m"
         $sc --module "$opt"
     done
-    make -C "$SRC" O="$BUILD" olddefconfig >/dev/null
+    "${KMAKE[@]}" -C "$SRC" O="$BUILD" olddefconfig >/dev/null
     local need
     for need in MLX5_CORE MLX5_CORE_EN MLX5_INFINIBAND INFINIBAND BLK_DEV_NVME TRANSPARENT_HUGEPAGE; do
         grep -qE "^CONFIG_${need}=(y|m)" "$BUILD/.config" || die "CONFIG_${need} is not enabled after olddefconfig"
@@ -126,7 +128,7 @@ set_cpu_freq() {
 
 set_grub() {
     step "GRUB: boot params, keep stock kernel as the safe default"
-    local params="transparent_hugepage=madvise nosmt nohz_full=${NOHZ_CPUS} rcu_nocbs=${NOHZ_CPUS} irqaffinity=14-$(( $(phys_cores) - 1 )) mitigations=off"
+    local params="transparent_hugepage=madvise nosmt nohz_full=${NOHZ_CPUS} rcu_nocbs=${NOHZ_CPUS} irqaffinity=$(housekeeping_cpus) mitigations=off"
     # grub.d files are read after /etc/default/grub, so this wins over image defaults; CloudLab's own
     # console settings in GRUB_CMDLINE_LINUX are kept (we append).
     sudo mkdir -p /etc/default/grub.d
@@ -143,15 +145,16 @@ cmd_kernel() {
     # No argument: the tree is already in the repo copy (whole THP-project directory brought over).
     [[ $# -ge 1 || -f "$SRC/Makefile" ]] || die "usage: $0 kernel [hermit-kernel.tar.gz | dir]  (none needed if $SRC exists)"
     layout
+    command -v "$KCC" >/dev/null || die "$KCC not found: sudo apt install $KCC"
     get_tree "${1:-}"
     set_cpu_freq
     config_kernel
     step "Build ($(nproc) jobs)"
-    make -C "$SRC" O="$BUILD" -j"$(nproc)" LOCALVERSION=-hermit
+    "${KMAKE[@]}" -C "$SRC" O="$BUILD" -j"$(nproc)" LOCALVERSION=-hermit
     step "Install"
     df -h /boot / | sed 1d
-    sudo make -C "$SRC" O="$BUILD" -j"$(nproc)" INSTALL_MOD_STRIP=1 modules_install LOCALVERSION=-hermit
-    sudo make -C "$SRC" O="$BUILD" install LOCALVERSION=-hermit
+    sudo "${KMAKE[@]}" -C "$SRC" O="$BUILD" -j"$(nproc)" INSTALL_MOD_STRIP=1 modules_install LOCALVERSION=-hermit
+    sudo "${KMAKE[@]}" -C "$SRC" O="$BUILD" install LOCALVERSION=-hermit
     set_grub
     echo
     echo "Done. Now: sudo reboot   (comes back in a few minutes)."
@@ -167,8 +170,8 @@ build_rswap() {
     [[ -f "$NO_OFA/Module.symvers" ]] || { mkdir -p "$NO_OFA/include" && : > "$NO_OFA/Module.symvers"; }
     # cd, not `make -C`: the Makefile builds M=$(PWD), which is the caller's directory under -C.
     ( cd "$REPO/hermit/remoteswap/client" &&
-      { make clean OFA_DIR="$NO_OFA" >/dev/null || true; } &&
-      make BACKEND=RDMA_BLK OFA_DIR="$NO_OFA" )
+      { "${KMAKE[@]}" clean OFA_DIR="$NO_OFA" >/dev/null || true; } &&
+      "${KMAKE[@]}" BACKEND=RDMA_BLK OFA_DIR="$NO_OFA" )
     ls -l "$REPO/hermit/remoteswap/client/rswap-client.ko"
     if [[ -f "$REPO/hermit/remoteswap/client/tests/thp_swap_test.c" ]]; then
         gcc -O2 -o "$REPO/hermit/remoteswap/client/thp_swap_test" "$REPO/hermit/remoteswap/client/tests/thp_swap_test.c" || true
@@ -197,7 +200,7 @@ cmd_after_boot() {
     step "perf for this kernel (Ubuntu's linux-tools does not cover custom kernels)"
     if [[ -x /usr/local/bin/perf ]]; then
         echo "perf already installed ($(/usr/local/bin/perf --version 2>&1 | head -1)), skipping"
-    elif make -C "$SRC/tools/perf" O="$BUILD/perf" WERROR=0 -j"$(nproc)" >/mydata/perf-build.log 2>&1; then
+    elif "${KMAKE[@]}" -C "$SRC/tools/perf" O="$BUILD/perf" WERROR=0 -j"$(nproc)" >/mydata/perf-build.log 2>&1; then
         sudo install -m755 "$BUILD/perf/perf" /usr/local/bin/perf && echo "perf -> /usr/local/bin/perf"
     else
         echo "WARNING: perf build failed, see /mydata/perf-build.log"

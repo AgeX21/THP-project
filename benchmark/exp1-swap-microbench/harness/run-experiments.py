@@ -46,9 +46,21 @@ SETTLE_MS = 1500  # pause between "primed" and eviction; set from --settle-ms
 SRC_DIR = Path("./src")
 SYSCALLER_PY = common.SYSCALLER_PY
 
-# Pin Python and all child tooling to housekeeping cores (8-55)
+def _node0_cpus():
+    """CPUs of NUMA node 0 = the benchmark CPUs (bash/setup-cgroup.sh gives them to the hermit cgroup)."""
+    cpus = set()
+    for part in Path("/sys/devices/system/node/node0/cpulist").read_text().strip().split(","):
+        a, _, b = part.partition("-")
+        cpus.update(range(int(a), int(b or a) + 1))
+    return cpus
+
+
+NODE0_CPUS = _node0_cpus()
+HOUSEKEEPING_CPUS = set(range(os.cpu_count())) - NODE0_CPUS   # every CPU outside node 0
+
+# Pin Python and all child tooling to the housekeeping CPUs (outside node 0)
 try:
-    os.sched_setaffinity(0, set(range(8, 56)))
+    os.sched_setaffinity(0, HOUSEKEEPING_CPUS)
 except Exception as e:
     print(f"Warning: Failed to set affinity to housekeeping cores: {e}")
 
@@ -186,7 +198,7 @@ def execute_trial(trial_id: int, iteration: int, mode: str, sharing: str, access
     with open(HERMIT_CGROUP / "memory.high", "w") as f:
         f.write("max\n")
 
-    cpu_mask = f"0-{min(threads - 1, 7)}" if threads > 1 else "0"
+    cpu_mask = f"0-{min(threads - 1, max(NODE0_CPUS))}" if threads > 1 else "0"
 
     bench_cmd = (
         f"echo $$ > {HERMIT_CGROUP}/cgroup.procs && "

@@ -75,10 +75,22 @@ EXTRA_FIELDS = ["swapin_flag_read", "speculative_lock_read", "limit_write_s", "e
 FIELDS = (PARAM_FIELDS + RESULT_FIELDS + EXTRA_FIELDS + VMSTAT_KEYS
           + [f"pop_{k}" for k in ("thp_fault_alloc", "thp_fault_fallback")])
 
+def _node0_cpus():
+    """CPUs of NUMA node 0 = the benchmark CPUs (bash/setup-cgroup.sh gives them to the hermit cgroup)."""
+    cpus = set()
+    for part in Path("/sys/devices/system/node/node0/cpulist").read_text().strip().split(","):
+        a, _, b = part.partition("-")
+        cpus.update(range(int(a), int(b or a) + 1))
+    return cpus
+
+
+NODE0_CPUS = _node0_cpus()
+HOUSEKEEPING_CPUS = set(range(os.cpu_count())) - NODE0_CPUS   # every CPU outside node 0
+
 try:
-    os.sched_setaffinity(0, set(range(8, 56)))      # harness on housekeeping cores
+    os.sched_setaffinity(0, HOUSEKEEPING_CPUS)      # harness on housekeeping CPUs (outside node 0)
 except (OSError, AttributeError) as e:
-    print(f"warning: could not pin the harness to CPUs 8-55: {e}")
+    print(f"warning: could not pin the harness to the housekeeping CPUs: {e}")
 
 CHILDREN = []
 
