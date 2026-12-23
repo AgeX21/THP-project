@@ -39,6 +39,22 @@
 #   - reclaim_* columns: the same, measured over the reclaim step before each run (forced
 #     swap-out with RECLAIM=1, plus the swap-out caused by lowering memory.max).
 #
+# Configuration (environment variables; empty = leave the machine as it is):
+#   THP_SWAPIN=1|0     Hermit whole-THP swap-in (debugfs thp_swapin; 1 also sets speculative_lock=N)
+#   KEEP_SWAP=1|0      keep the swap copy on a read-fault THP swap-in (thp_swapin_keep_swap, needs
+#                      hermit-thp-swapin-keep-swap.patch)
+#   KHUGEPAGED=1|0     1: scan every KHUGE_SLEEP_MS (default 10000, the Linux default) over KHUGE_PAGES
+#                      (4096) pages, collapse with up to KHUGE_MAX_PTES_SWAP (64) swapped PTEs,
+#                      defrag KHUGE_DEFRAG (1). 0: sleep ~1 week, max_ptes_swap 0, defrag 0.
+#   LABEL=name         configuration name, written to flags.txt and the "config" column
+#   OUT_DIR=path       results directory (default below)
+#   SCALE (25), NUM_TRIALS (16), PERCENTAGES ("100 90 ... 10"): workload size and memory limits
+#
+# Huge pages: every THP_SAMPLE_S (default 0.5 s, 0 = off) the cgroup's anon / anon_thp (memory.stat,
+# the cgroup's AnonHugePages), swap use, khugepaged pages_collapsed and the THP vmstat counters go to
+# thp_<run>.csv; summary.csv gets anon_thp at start/end/min/max/mean plus THP fault / collapse /
+# split / swap-in counter deltas for each memory limit.
+#
 # Output: benchmark/gapbs/results/<kernel>/<thp>_tlb_t<threads>_<timestamp>/ (summary.csv, perf CSVs, logs,
 # flags.txt). Plot with benchmark/gapbs/analysis/tlb-graph.py.
 set -euo pipefail
@@ -88,12 +104,25 @@ BIN="${GAPBS_DIR}/suite/${KERNEL}"
 HERMIT="${REPO_ROOT}/hermit"
 
 CPUSET="${CPUSET:-0-$(( THREADS - 1 ))}"
-SCALE=25
-NUM_TRIALS=16
+SCALE="${SCALE:-25}"
+NUM_TRIALS="${NUM_TRIALS:-16}"
 
-# Base 100% memory consumption: 5,153,960,756 bytes (~4.8 GB)
+# Base 100% memory consumption: 5,153,960,756 bytes (~4.8 GB) at scale 25
 BASE_MAX_BYTES=5153960756
-PERCENTAGES=(100 90 80 70 60 50 40 30 20 10)
+read -ra PERCENTAGES <<<"${PERCENTAGES:-100 90 80 70 60 50 40 30 20 10}"
+
+# Configuration (see header)
+THP_SWAPIN="${THP_SWAPIN:-}"
+KEEP_SWAP="${KEEP_SWAP:-}"
+KHUGEPAGED="${KHUGEPAGED:-}"
+KHUGE_SLEEP_MS="${KHUGE_SLEEP_MS:-10000}"
+KHUGE_PAGES="${KHUGE_PAGES:-4096}"
+KHUGE_MAX_PTES_SWAP="${KHUGE_MAX_PTES_SWAP:-64}"
+KHUGE_DEFRAG="${KHUGE_DEFRAG:-1}"
+LABEL="${LABEL:-}"
+THP_SAMPLE_S="${THP_SAMPLE_S:-0.5}"
+HMT_DIR="/sys/kernel/debug/hermit"
+KHUGE_DIR="/sys/kernel/mm/transparent_hugepage/khugepaged"
 NUM_REPEATS=${#PERCENTAGES[@]}
 
 # Max seconds to wait for the next line from the benchmark (a stalled run
@@ -125,7 +154,7 @@ expand_cpus() {
 # CPUs for the sampler: every CPU not in CPUSET (empty if the benchmark uses them all)
 HELPER_CPUS="${HELPER_CPUS:-$(comm -23 <(expand_cpus "$ONLINE_CPUS" | sort) <(expand_cpus "$CPUSET" | sort) | sort -n | paste -sd,)}"
 
-RESULTS_DIR="${GAPBS_DIR}/results/${KERNEL}/${THP_MODE}_tlb_t${THREADS}_$(date +%Y%m%d_%H%M%S)"
+RESULTS_DIR="${OUT_DIR:-${GAPBS_DIR}/results/${KERNEL}/${THP_MODE}_tlb_t${THREADS}_$(date +%Y%m%d_%H%M%S)}"
 mkdir -p "$RESULTS_DIR"
 
 # ------------------------------------------------------------
@@ -329,6 +358,105 @@ read_vmstat_swap() {
         END { for (i = 1; i <= n; i++) printf "%s%s", (k[i] in v ? v[k[i]] : 0), (i < n ? " " : "\n") }' /proc/vmstat
 }
 
+# Extra counters for the huge-page columns (appended after the original columns).
+THP_VMSTAT_KEYS="thp_fault_alloc thp_fault_fallback thp_collapse_alloc thp_collapse_alloc_failed thp_split_pmd thp_split_page thp_deferred_split_page thp_swpin_clean"
+
+read_vmstat_thp() {
+    awk -v keys="$THP_VMSTAT_KEYS" '
+        BEGIN { n = split(keys, k, " ") }
+        { v[$1] = $2 }
+        END { for (i = 1; i <= n; i++) printf "%s%s", (k[i] in v ? v[k[i]] : 0), (i < n ? " " : "\n") }' /proc/vmstat
+}
+
+# "pages_collapsed full_scans" of khugepaged
+read_khuge() {
+    echo "$(cat "$KHUGE_DIR/pages_collapsed" 2>/dev/null || echo 0) $(cat "$KHUGE_DIR/full_scans" 2>/dev/null || echo 0)"
+}
+
+# "anon anon_thp swap" bytes of the cgroup
+read_cg_mem() {
+    echo "$(awk '$1 == "anon" {a = $2} $1 == "anon_thp" {t = $2} END {print a + 0, t + 0}' "$CGROUP/memory.stat") $(cat "$CGROUP/memory.swap.current" 2>/dev/null || echo 0)"
+}
+
+THP_SAMPLER_PID=""
+
+thp_sampler_loop() {
+    local out="$1"
+    echo "t_s,anon_bytes,anon_thp_bytes,swap_bytes,pages_collapsed,thp_swpin,thp_swpin_fallback,thp_swpin_clean,thp_split_pmd,cg_thp_collapse_alloc,cg_thp_fault_alloc" > "$out"
+    while :; do
+        {
+            echo "t ${EPOCHREALTIME/[^0-9]/.}"
+            echo "swap $(cat "$CGROUP/memory.swap.current" 2>/dev/null || echo 0)"
+            echo "pages_collapsed $(cat "$KHUGE_DIR/pages_collapsed" 2>/dev/null || echo 0)"
+            sed 's/^/cg_/' "$CGROUP/memory.stat"
+            cat /proc/vmstat
+        } | awk '{ v[$1] = $2 }
+            END { printf "%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n", v["t"], v["cg_anon"], v["cg_anon_thp"], v["swap"],
+                  v["pages_collapsed"], v["thp_swpin"], v["thp_swpin_fallback"], v["thp_swpin_clean"],
+                  v["thp_split_pmd"], v["cg_thp_collapse_alloc"], v["cg_thp_fault_alloc"] }' >> "$out"
+        sleep "$THP_SAMPLE_S"
+    done
+}
+
+start_thp_sampler() {
+    [[ "$THP_SAMPLE_S" != "0" ]] || return 0
+    thp_sampler_loop "$1" &
+    THP_SAMPLER_PID=$!
+    [[ -n "$HELPER_CPUS" ]] || return 0
+    taskset -pc "$HELPER_CPUS" "$THP_SAMPLER_PID" >/dev/null 2>&1 || true
+}
+
+stop_thp_sampler() {
+    [[ -n "$THP_SAMPLER_PID" ]] || return 0
+    kill "$THP_SAMPLER_PID" 2>/dev/null || true
+    wait "$THP_SAMPLER_PID" 2>/dev/null || true
+    THP_SAMPLER_PID=""
+}
+
+# "min max mean" of anon_thp_bytes in a sampler file
+thp_stats() {
+    [[ -s "$1" ]] || { echo "NaN NaN NaN"; return; }
+    awk -F, 'NR > 1 { v = $3; if (n == 0 || v < mn) mn = v; if (v > mx) mx = v; s += v; n++ }
+             END { if (n) printf "%d %d %.0f\n", mn, mx, s / n; else print "NaN NaN NaN" }' "$1"
+}
+
+set_sysfs() {   # set_sysfs <file> <value>: write, read back, die if it did not stick
+    local f="$1" want="$2" got
+    [[ -e "$f" ]] || die "$f does not exist (patch missing from this kernel, or not root?)"
+    echo "$want" > "$f" || die "could not write '$want' to $f"
+    got="$(cat "$f")"
+    [[ "$got" == "$want" ]] || die "$f reads '$got' after writing '$want'"
+}
+
+apply_config() {
+    case "$THP_SWAPIN" in
+        1) set_sysfs "$HMT_DIR/speculative_lock" N; set_sysfs "$HMT_DIR/thp_swapin" Y ;;
+        0) set_sysfs "$HMT_DIR/thp_swapin" N ;;
+        "") ;;
+        *) die "THP_SWAPIN must be 1, 0 or empty" ;;
+    esac
+    case "$KEEP_SWAP" in
+        1) set_sysfs "$HMT_DIR/thp_swapin_keep_swap" Y ;;
+        0) [[ ! -e "$HMT_DIR/thp_swapin_keep_swap" ]] || set_sysfs "$HMT_DIR/thp_swapin_keep_swap" N ;;
+        "") ;;
+        *) die "KEEP_SWAP must be 1, 0 or empty" ;;
+    esac
+    if [[ "$KEEP_SWAP" == "1" && "$(cat "$HMT_DIR/thp_swapin")" != "Y" ]]; then
+        echo "WARNING: KEEP_SWAP=1 without thp_swapin=Y does nothing"
+    fi
+    case "$KHUGEPAGED" in
+        1) set_sysfs "$KHUGE_DIR/pages_to_scan" "$KHUGE_PAGES"
+           set_sysfs "$KHUGE_DIR/max_ptes_swap" "$KHUGE_MAX_PTES_SWAP"
+           set_sysfs "$KHUGE_DIR/defrag" "$KHUGE_DEFRAG"
+           set_sysfs "$KHUGE_DIR/scan_sleep_millisecs" "$KHUGE_SLEEP_MS" ;;   # last: wakes khugepaged
+        0) set_sysfs "$KHUGE_DIR/max_ptes_swap" 0
+           set_sysfs "$KHUGE_DIR/defrag" 0
+           set_sysfs "$KHUGE_DIR/scan_sleep_millisecs" 604800000 ;;
+        "") ;;
+        *) die "KHUGEPAGED must be 1, 0 or empty" ;;
+    esac
+}
+
 # ------------------------------------------------------------
 # System Pre-checks
 # ------------------------------------------------------------
@@ -383,6 +511,7 @@ discover_rdma_ports
 echo "$THP_MODE" > /sys/kernel/mm/transparent_hugepage/enabled
 ACTUAL_THP=$(cat /sys/kernel/mm/transparent_hugepage/enabled)
 echo "Configured THP mode: $ACTUAL_THP"
+apply_config
 
 # Record the machine state so each result set says how it was produced
 "$REPO_ROOT/bash/print-state.sh" | tee "$RESULTS_DIR/flags.txt"
@@ -391,6 +520,10 @@ echo "Configured THP mode: $ACTUAL_THP"
     printf '%-20s %s\n' "perf_events:" "$([[ "$PERF" == "1" ]] && echo "$PERF_EVENTS" || echo off)"
     printf '%-20s %s\n' "rdma_counters:" "${RDMA_PORTS[*]:-none (estimate only)}"
     printf '%-20s %s\n' "threads:" "$THREADS on CPUs $CPUSET (helper CPUs: ${HELPER_CPUS:-none})"
+    printf '%-20s %s\n' "config:" "${LABEL:-none} (THP_SWAPIN=${THP_SWAPIN:-asis} KEEP_SWAP=${KEEP_SWAP:-asis} KHUGEPAGED=${KHUGEPAGED:-asis})"
+    printf '%-20s %s\n' "workload:" "scale=$SCALE trials=$NUM_TRIALS limits=${PERCENTAGES[*]} reclaim=$RECLAIM"
+    printf '%-20s %s\n' "khugepaged:" "$(for f in scan_sleep_millisecs pages_to_scan max_ptes_swap max_ptes_none defrag; do printf '%s=%s ' "$f" "$(cat "$KHUGE_DIR/$f" 2>/dev/null)"; done)"
+    printf '%-20s %s\n' "keep_swap:" "$(cat "$HMT_DIR/thp_swapin_keep_swap" 2>/dev/null || echo 'n/a (patch not in kernel)')"
 } | tee -a "$RESULTS_DIR/flags.txt"
 give_back "$(dirname "$RESULTS_DIR")"
 
@@ -407,6 +540,9 @@ cleanup() {
     echo "Cleaning up processes and FIFOs..."
     if [[ -n "${RDMA_SAMPLER_PID:-}" ]]; then
         kill "$RDMA_SAMPLER_PID" 2>/dev/null || true
+    fi
+    if [[ -n "${THP_SAMPLER_PID:-}" ]]; then
+        kill "$THP_SAMPLER_PID" 2>/dev/null || true
     fi
     if [[ -n "${PERF_PID:-}" ]]; then
         kill -9 "$PERF_PID" 2>/dev/null || true
@@ -437,6 +573,10 @@ CSV_HEADER="${CSV_HEADER},cpu_vendor,dtlb_walks,dtlb_walks_4k,dtlb_walks_2m"
 CSV_HEADER="${CSV_HEADER},rdma_source,rdma_tx_bytes,rdma_rx_bytes,rdma_avg_tx_gbps,rdma_avg_rx_gbps,rdma_peak_tx_gbps,rdma_peak_rx_gbps"
 CSV_HEADER="${CSV_HEADER},pswpin,pswpout,thp_swpin,thp_swpin_fallback,thp_swpout,thp_swpout_fallback,est_swap_bytes,est_avg_gbps"
 CSV_HEADER="${CSV_HEADER},reclaim_sec,reclaim_rdma_tx_bytes,reclaim_rdma_rx_bytes,reclaim_peak_tx_gbps,reclaim_est_swap_bytes"
+CSV_HEADER="${CSV_HEADER},config,thp_swapin_flag,keep_swap_flag,khugepaged"
+CSV_HEADER="${CSV_HEADER},$(tr ' ' ',' <<<"$THP_VMSTAT_KEYS"),khuge_pages_collapsed,khuge_full_scans"
+CSV_HEADER="${CSV_HEADER},anon_start_bytes,anon_thp_start_bytes,swap_start_bytes,anon_end_bytes,anon_thp_end_bytes,swap_end_bytes"
+CSV_HEADER="${CSV_HEADER},anon_thp_min_bytes,anon_thp_max_bytes,anon_thp_mean_bytes"
 echo "$CSV_HEADER" > "$SUMMARY_CSV"
 
 # ------------------------------------------------------------
@@ -583,8 +723,13 @@ for PCT in "${PERCENTAGES[@]}"; do
     RDMA_SAMPLES="$RESULTS_DIR/rdma_run_${RUN_NUMBER}_${PCT}pct.csv"
     mapfile -t TLB_BEFORE < <(read_tlb_ipis)
     read -ra VM_BEFORE <<<"$(read_vmstat_swap)"
+    read -ra THPVM_BEFORE <<<"$(read_vmstat_thp)"
+    read -ra KH_BEFORE <<<"$(read_khuge)"
+    read -ra CG_START <<<"$(read_cg_mem)"
+    THP_SAMPLES="$RESULTS_DIR/thp_run_${RUN_NUMBER}_${PCT}pct.csv"
     RDMA_BEFORE="$(read_rdma_bytes)"
     start_rdma_sampler "$RDMA_SAMPLES"
+    start_thp_sampler "$THP_SAMPLES"
     start_perf "$PERF_CSV"
     START_NS=$(date +%s%N)
     echo "" >&3
@@ -619,8 +764,23 @@ for PCT in "${PERCENTAGES[@]}"; do
     mapfile -t TLB_AFTER < <(read_tlb_ipis)
     RDMA_AFTER="$(read_rdma_bytes)"
     read -ra VM_AFTER <<<"$(read_vmstat_swap)"
+    read -ra THPVM_AFTER <<<"$(read_vmstat_thp)"
+    read -ra KH_AFTER <<<"$(read_khuge)"
+    read -ra CG_END <<<"$(read_cg_mem)"
     stop_perf
     stop_rdma_sampler
+    stop_thp_sampler
+    THPVM_DELTA=()
+    for ((k = 0; k < ${#THPVM_AFTER[@]}; k++)); do
+        THPVM_DELTA+=($(( THPVM_AFTER[k] - ${THPVM_BEFORE[k]:-0} )))
+    done
+    KH_COLLAPSED=$(( KH_AFTER[0] - KH_BEFORE[0] )); KH_SCANS=$(( KH_AFTER[1] - KH_BEFORE[1] ))
+    read -r THP_MIN THP_MAX THP_MEAN < <(thp_stats "$THP_SAMPLES")
+    {
+        echo "THP vmstat delta ($THP_VMSTAT_KEYS): ${THPVM_DELTA[*]}"
+        echo "khugepaged: pages_collapsed +${KH_COLLAPSED}, full_scans +${KH_SCANS}"
+        echo "cgroup anon/anon_thp/swap bytes: start ${CG_START[*]} -> end ${CG_END[*]} | anon_thp min/max/mean ${THP_MIN}/${THP_MAX}/${THP_MEAN}"
+    } | tee -a "$RUN_LOG"
 
     TLB_TOTAL=0
     TLB_PER_CPU=""
@@ -711,6 +871,10 @@ for PCT in "${PERCENTAGES[@]}"; do
     CSV_ROW="${CSV_ROW},${RDMA_SOURCE},${RDMA_TX},${RDMA_RX},${RDMA_AVG_TX},${RDMA_AVG_RX},${RDMA_PEAK_TX},${RDMA_PEAK_RX}"
     CSV_ROW="${CSV_ROW},$(IFS=,; echo "${VM_DELTA[*]}"),${EST_BYTES},${EST_GBPS}"
     CSV_ROW="${CSV_ROW},${RECLAIM_SEC},${R_TX},${R_RX},${R_PEAK_TX},${R_EST_BYTES}"
+    CSV_ROW="${CSV_ROW},${LABEL:-none},$(cat "$HMT_DIR/thp_swapin" 2>/dev/null || echo NaN),$(cat "$HMT_DIR/thp_swapin_keep_swap" 2>/dev/null || echo NaN),${KHUGEPAGED:-asis}"
+    CSV_ROW="${CSV_ROW},$(IFS=,; echo "${THPVM_DELTA[*]}"),${KH_COLLAPSED},${KH_SCANS}"
+    CSV_ROW="${CSV_ROW},${CG_START[0]},${CG_START[1]},${CG_START[2]},${CG_END[0]},${CG_END[1]},${CG_END[2]}"
+    CSV_ROW="${CSV_ROW},${THP_MIN},${THP_MAX},${THP_MEAN}"
     echo "$CSV_ROW" >> "$SUMMARY_CSV"
 
     echo "Completed Run $RUN_NUMBER (${PCT}%). Recorded ${#TRIAL_TIMES[@]} trials."

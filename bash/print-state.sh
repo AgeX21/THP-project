@@ -32,6 +32,7 @@ esac
 SWPIN="$(rd $HMT/thp_swapin)"; SPEC="$(rd $HMT/speculative_lock)"
 show thp_swapin "$SWPIN"
 show speculative_lock "$SPEC"
+show keep_swap "$(rd $HMT/thp_swapin_keep_swap)"
 [[ "$SWPIN" == n/a ]] && warn "cannot read $HMT (not root, or not a hermit kernel)"
 [[ "$SWPIN" == Y && "$SPEC" == Y ]] && warn "speculative_lock=Y silently disables THP swap-in"
 
@@ -39,6 +40,7 @@ T=/sys/kernel/mm/transparent_hugepage
 show thp_enabled "$(rd $T/enabled)"
 show thp_defrag "$(picked $T/defrag)"
 show khugepaged_defrag "$(rd $T/khugepaged/defrag)"
+show khugepaged "sleep_ms=$(rd $T/khugepaged/scan_sleep_millisecs) pages=$(rd $T/khugepaged/pages_to_scan) max_ptes_swap=$(rd $T/khugepaged/max_ptes_swap) collapsed=$(rd $T/khugepaged/pages_collapsed)"
 show smt "$(rd /sys/devices/system/cpu/smt/control)"
 show governor "$(cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor 2>/dev/null | sort | uniq -c | awk '{printf "%s(x%s) ", $2, $1}')"
 if [[ -d "$CG" ]]; then
