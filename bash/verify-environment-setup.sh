@@ -236,8 +236,14 @@ fi
 header "5. cgroup v2 Isolated CPU Partitions"
 
 # Check cgroup v2 mount
-CGROUP_FS_TYPE=$(stat -fc %T /sys/fs/cgroup 2>/dev/null || true)
-if [[ "$CGROUP_FS_TYPE" == "cgroup2fs" ]]; then
+# Read the type from /proc/mounts: uutils stat (Ubuntu 25.10+) prints
+# "UNKNOWN (0x63677270)" instead of "cgroup2fs" for the cgroup2 magic.
+CGROUP_FS_TYPE=$(awk '$2 == "/sys/fs/cgroup" { t = $3 } END { print t }' /proc/mounts 2>/dev/null || true)
+if [[ -z "$CGROUP_FS_TYPE" ]]; then
+    CGROUP_FS_TYPE=$(stat -fc %T /sys/fs/cgroup 2>/dev/null || true)
+fi
+if [[ "$CGROUP_FS_TYPE" == "cgroup2" || "$CGROUP_FS_TYPE" == "cgroup2fs" ||
+      "$CGROUP_FS_TYPE" == *0x63677270* ]]; then
     pass "cgroup v2 unified hierarchy is mounted at /sys/fs/cgroup."
 else
     fail "cgroup v2 is NOT mounted at /sys/fs/cgroup (detected: ${CGROUP_FS_TYPE:-none}). Required for isolated CPU partitions."
