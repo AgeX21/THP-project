@@ -135,7 +135,7 @@ for c in "${CONFIGS[@]}"; do
 
     # The harness exits 0 even when it stops early: also require one row per memory limit.
     n_limits=$(wc -w <<<"${PERCENTAGES:-100 90 80 70 60 50 40 30 20 10}")
-    rows=$(( $(wc -l < "$out/summary.csv" 2>/dev/null || echo 1) - 1 ))
+    rows=0; [[ -f "$out/summary.csv" ]] && rows=$(( $(wc -l < "$out/summary.csv") - 1 ))
     bad_rows=$(awk -F, 'NR > 1 && $6 != 0' "$out/summary.csv" 2>/dev/null | wc -l)
     if [[ $rc -eq 0 && $rows -eq $n_limits && $bad_rows -eq 0 ]]; then
         status=ok
@@ -148,6 +148,13 @@ for c in "${CONFIGS[@]}"; do
     give_back "$CAMPAIGN"
     echo "[$i/$N_RUNS] $wl t=$t $cfg: $status in $(( (end - start) / 60 )) min"
 
+    # A run that fails within 2 minutes is a setup problem (perf, flags, cgroup): every later run
+    # would fail the same way, so stop and show it instead of burning through the list.
+    if [[ "$status" != ok ]] && (( end - start < 120 )); then
+        echo "STOPPING: $wl t=$t $cfg failed after $(( end - start )) s, before any memory limit ran." >&2
+        echo "          See $log, fix the cause, then rerun: sudo $0 $NAME" >&2
+        exit 3
+    fi
     if (( $(cat /proc/sys/kernel/tainted) & 128 )); then
         echo "STOPPING: the kernel oopsed during this run (taint D). Reboot, then rerun: sudo $0 $NAME" >&2
         exit 2

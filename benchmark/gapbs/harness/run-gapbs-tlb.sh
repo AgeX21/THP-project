@@ -136,7 +136,26 @@ case "$CPU_VENDOR" in
     AuthenticAMD)
         DEFAULT_PERF_EVENTS="tlb:tlb_flush,cpu/event=0x45,umask=0xf0,name=dtlb_walks/,cpu/event=0x45,umask=0x10,name=dtlb_walks_4k/,cpu/event=0x45,umask=0x40,name=dtlb_walks_2m/" ;;
     *)
-        DEFAULT_PERF_EVENTS="tlb:tlb_flush,dtlb_load_misses.walk_completed,dtlb_store_misses.walk_completed" ;;
+        # Named events need this CPU in perf's built-in tables; perf 5.14 stops at Ice Lake. For
+        # Golden Cove cores (Sapphire/Emerald Rapids, Alder/Raptor Lake) use the raw codes from
+        # tools/perf/pmu-events/arch/x86/sapphirerapids/virtual-memory.json (newer kernels):
+        # DTLB_{LOAD,STORE}_MISSES.WALK_COMPLETED = event 0x12 / 0x13, umask 0xe (all sizes),
+        # 0x2 (4K), 0x4 (2M/4M). Same names as the named events, so the parsing below is shared.
+        CPU_MODEL="$(awk -F': *' '/^model[[:space:]]*:/ {print $2; exit}' /proc/cpuinfo)"
+        if command -v perf >/dev/null && perf stat -e dtlb_load_misses.walk_completed -- true >/dev/null 2>&1; then
+            DEFAULT_PERF_EVENTS="tlb:tlb_flush,dtlb_load_misses.walk_completed,dtlb_store_misses.walk_completed"
+        else
+            case "$CPU_MODEL" in
+                143|207|151|154|183|186|191)
+                    DEFAULT_PERF_EVENTS="tlb:tlb_flush,cpu/event=0x12,umask=0xe,name=dtlb_load_walks/,cpu/event=0x13,umask=0xe,name=dtlb_store_walks/"
+                    DEFAULT_PERF_EVENTS="${DEFAULT_PERF_EVENTS},cpu/event=0x12,umask=0x2,name=dtlb_load_walks_4k/,cpu/event=0x13,umask=0x2,name=dtlb_store_walks_4k/"
+                    DEFAULT_PERF_EVENTS="${DEFAULT_PERF_EVENTS},cpu/event=0x12,umask=0x4,name=dtlb_load_walks_2m/,cpu/event=0x13,umask=0x4,name=dtlb_store_walks_2m/" ;;
+                106|108|126|125)   # Ice Lake: event 0x08 / 0x49, umask 0xe
+                    DEFAULT_PERF_EVENTS="tlb:tlb_flush,cpu/event=0x08,umask=0xe,name=dtlb_load_walks/,cpu/event=0x49,umask=0xe,name=dtlb_store_walks/" ;;
+                *)
+                    DEFAULT_PERF_EVENTS="tlb:tlb_flush,dtlb_load_misses.walk_completed,dtlb_store_misses.walk_completed" ;;
+            esac
+        fi ;;
 esac
 PERF_EVENTS="${PERF_EVENTS:-$DEFAULT_PERF_EVENTS}"
 
@@ -801,6 +820,13 @@ for PCT in "${PERCENTAGES[@]}"; do
         else
             DTLB_LD=$(perf_value "$PERF_CSV" "dtlb_load_misses.walk_completed")
             DTLB_ST=$(perf_value "$PERF_CSV" "dtlb_store_misses.walk_completed")
+            if [[ "$DTLB_LD" == "NaN" ]]; then   # raw-code events (see DEFAULT_PERF_EVENTS)
+                DTLB_LD=$(perf_value "$PERF_CSV" "dtlb_load_walks")
+                DTLB_ST=$(perf_value "$PERF_CSV" "dtlb_store_walks")
+                sum2() { awk -v a="$1" -v b="$2" 'BEGIN { if (a ~ /^[0-9]+$/ && b ~ /^[0-9]+$/) printf "%.0f\n", a + b; else print "NaN" }'; }
+                DTLB_4K=$(sum2 "$(perf_value "$PERF_CSV" dtlb_load_walks_4k 2>/dev/null)" "$(perf_value "$PERF_CSV" dtlb_store_walks_4k 2>/dev/null)")
+                DTLB_2M=$(sum2 "$(perf_value "$PERF_CSV" dtlb_load_walks_2m 2>/dev/null)" "$(perf_value "$PERF_CSV" dtlb_store_walks_2m 2>/dev/null)")
+            fi
             DTLB_ALL=$(awk -v a="$DTLB_LD" -v b="$DTLB_ST" \
                 'BEGIN { if (a ~ /^[0-9]+$/ && b ~ /^[0-9]+$/) printf "%.0f\n", a + b; else print "NaN" }')
         fi
