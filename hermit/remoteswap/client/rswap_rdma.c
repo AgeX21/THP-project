@@ -764,13 +764,18 @@ int rswap_init_rdma_queue(struct rdma_session_context *rdma_session, int idx)
 	if (unlikely(ret)) {
 		pr_err("%s, bind socket error (addr or route resolve error)\n",
 		       __func__);
-		return ret;
+		goto err_cache;
 	}
 
 	return ret;
 
+err_cache:
+	kmem_cache_destroy(rdma_queue->fs_rdma_req_cache);
+	rdma_queue->fs_rdma_req_cache = NULL;
 err:
-	rdma_destroy_id(rdma_queue->cm_id);
+	if (!IS_ERR_OR_NULL(rdma_queue->cm_id))
+		rdma_destroy_id(rdma_queue->cm_id);
+	rdma_queue->cm_id = NULL;
 	return ret;
 }
 
@@ -787,11 +792,15 @@ int rdma_session_connect(struct rdma_session_context *rdma_session)
 		if (unlikely(ret)) {
 			pr_err("%s,init rdma queue [%d] failed.\n", __func__,
 			       i);
+			/* No ib_device was resolved: going on would pass a NULL
+			 * device to ib_alloc_pd() and oops inside insmod. */
+			goto err;
 		}
 
 		ret = rswap_create_rdma_queue(rdma_session, i);
 		if (unlikely(ret)) {
 			pr_err("%s, Create rdma queues failed. \n", __func__);
+			goto err;
 		}
 
 		ret = rswap_connect_remote_memory_server(rdma_session, i);
