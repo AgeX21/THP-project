@@ -387,6 +387,22 @@ read_vmstat_thp() {
         END { for (i = 1; i <= n; i++) printf "%s%s", (k[i] in v ? v[k[i]] : 0), (i < n ? " " : "\n") }' /proc/vmstat
 }
 
+# Counters of hermit-thp-swapin-debug.patch, recorded only on a kernel built with it (extra
+# columns at the end of summary.csv): why a THP swap-in was not tried (skip_*) or fell back
+# (fb_*), and the microseconds spent in the memcg charge, the 2 MB read, waiting for and holding
+# mmap_write_lock.
+DEBUG_VMSTAT_KEYS=""
+grep -q '^thp_swpin_skip_excl ' /proc/vmstat &&
+    DEBUG_VMSTAT_KEYS="thp_swpin_skip_ptes thp_swpin_skip_excl thp_swpin_fb_alloc thp_swpin_fb_charge thp_swpin_fb_io thp_swpin_fb_vma thp_swpin_fb_pmd thp_swpin_fb_recheck thp_swpin_charge_us thp_swpin_read_us thp_swpin_lockwait_us thp_swpin_locked_us"
+
+read_vmstat_debug() {
+    [[ -n "$DEBUG_VMSTAT_KEYS" ]] || { echo; return; }
+    awk -v keys="$DEBUG_VMSTAT_KEYS" '
+        BEGIN { n = split(keys, k, " ") }
+        { v[$1] = $2 }
+        END { for (i = 1; i <= n; i++) printf "%s%s", (k[i] in v ? v[k[i]] : 0), (i < n ? " " : "\n") }' /proc/vmstat
+}
+
 # "pages_collapsed full_scans" of khugepaged
 read_khuge() {
     echo "$(cat "$KHUGE_DIR/pages_collapsed" 2>/dev/null || echo 0) $(cat "$KHUGE_DIR/full_scans" 2>/dev/null || echo 0)"
@@ -596,6 +612,7 @@ CSV_HEADER="${CSV_HEADER},config,thp_swapin_flag,keep_swap_flag,khugepaged"
 CSV_HEADER="${CSV_HEADER},$(tr ' ' ',' <<<"$THP_VMSTAT_KEYS"),khuge_pages_collapsed,khuge_full_scans"
 CSV_HEADER="${CSV_HEADER},anon_start_bytes,anon_thp_start_bytes,swap_start_bytes,anon_end_bytes,anon_thp_end_bytes,swap_end_bytes"
 CSV_HEADER="${CSV_HEADER},anon_thp_min_bytes,anon_thp_max_bytes,anon_thp_mean_bytes"
+[[ -n "$DEBUG_VMSTAT_KEYS" ]] && CSV_HEADER="${CSV_HEADER},$(tr ' ' ',' <<<"$DEBUG_VMSTAT_KEYS")"
 echo "$CSV_HEADER" > "$SUMMARY_CSV"
 
 # ------------------------------------------------------------
@@ -611,7 +628,9 @@ prepare_and_reclaim() {
         echo "  [Reclaim] 2. Triggering deterministic swap-out (memory.high = 0)..."
         echo 0 > "$CGROUP/memory.high"
 
-        # Poll until resident anonymous memory reaches zero (or stops decreasing)
+        # Poll until less than one huge page of anon memory is left resident: the last few
+        # hundred KB (Dec 24: 4 KB to 1.5 MB) often never leave, and waiting for exactly 0 made
+        # 123 of 197 reclaims sit out the full timeout.
         local timeout=15
         local start_time
         start_time=$(date +%s)
@@ -622,7 +641,7 @@ prepare_and_reclaim() {
             local cur
             cur=$(cat "$CGROUP/memory.current" 2>/dev/null || echo 0)
 
-            if [[ "$anon" -eq 0 ]] || [[ "$cur" -eq 0 ]]; then
+            if (( ${anon:-0} < 2097152 )) || [[ "$cur" -eq 0 ]]; then
                 echo "  [Reclaim] Swap-out complete. Resident anon: $anon bytes, current: $cur bytes."
                 break
             fi
@@ -743,6 +762,7 @@ for PCT in "${PERCENTAGES[@]}"; do
     mapfile -t TLB_BEFORE < <(read_tlb_ipis)
     read -ra VM_BEFORE <<<"$(read_vmstat_swap)"
     read -ra THPVM_BEFORE <<<"$(read_vmstat_thp)"
+    read -ra DBG_BEFORE <<<"$(read_vmstat_debug)"
     read -ra KH_BEFORE <<<"$(read_khuge)"
     read -ra CG_START <<<"$(read_cg_mem)"
     THP_SAMPLES="$RESULTS_DIR/thp_run_${RUN_NUMBER}_${PCT}pct.csv"
@@ -784,6 +804,7 @@ for PCT in "${PERCENTAGES[@]}"; do
     RDMA_AFTER="$(read_rdma_bytes)"
     read -ra VM_AFTER <<<"$(read_vmstat_swap)"
     read -ra THPVM_AFTER <<<"$(read_vmstat_thp)"
+    read -ra DBG_AFTER <<<"$(read_vmstat_debug)"
     read -ra KH_AFTER <<<"$(read_khuge)"
     read -ra CG_END <<<"$(read_cg_mem)"
     stop_perf
@@ -793,11 +814,16 @@ for PCT in "${PERCENTAGES[@]}"; do
     for ((k = 0; k < ${#THPVM_AFTER[@]}; k++)); do
         THPVM_DELTA+=($(( THPVM_AFTER[k] - ${THPVM_BEFORE[k]:-0} )))
     done
+    DBG_DELTA=()
+    for ((k = 0; k < ${#DBG_AFTER[@]}; k++)); do
+        DBG_DELTA+=($(( DBG_AFTER[k] - ${DBG_BEFORE[k]:-0} )))
+    done
     KH_COLLAPSED=$(( KH_AFTER[0] - KH_BEFORE[0] )); KH_SCANS=$(( KH_AFTER[1] - KH_BEFORE[1] ))
     read -r THP_MIN THP_MAX THP_MEAN < <(thp_stats "$THP_SAMPLES")
     {
         echo "THP vmstat delta ($THP_VMSTAT_KEYS): ${THPVM_DELTA[*]}"
         echo "khugepaged: pages_collapsed +${KH_COLLAPSED}, full_scans +${KH_SCANS}"
+        [[ -n "$DEBUG_VMSTAT_KEYS" ]] && echo "THP swap-in debug delta ($DEBUG_VMSTAT_KEYS): ${DBG_DELTA[*]}"
         echo "cgroup anon/anon_thp/swap bytes: start ${CG_START[*]} -> end ${CG_END[*]} | anon_thp min/max/mean ${THP_MIN}/${THP_MAX}/${THP_MEAN}"
     } | tee -a "$RUN_LOG"
 
@@ -901,6 +927,7 @@ for PCT in "${PERCENTAGES[@]}"; do
     CSV_ROW="${CSV_ROW},$(IFS=,; echo "${THPVM_DELTA[*]}"),${KH_COLLAPSED},${KH_SCANS}"
     CSV_ROW="${CSV_ROW},${CG_START[0]},${CG_START[1]},${CG_START[2]},${CG_END[0]},${CG_END[1]},${CG_END[2]}"
     CSV_ROW="${CSV_ROW},${THP_MIN},${THP_MAX},${THP_MEAN}"
+    [[ -n "$DEBUG_VMSTAT_KEYS" ]] && CSV_ROW="${CSV_ROW},$(IFS=,; echo "${DBG_DELTA[*]}")"
     echo "$CSV_ROW" >> "$SUMMARY_CSV"
 
     echo "Completed Run $RUN_NUMBER (${PCT}%). Recorded ${#TRIAL_TIMES[@]} trials."

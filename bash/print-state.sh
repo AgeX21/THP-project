@@ -54,6 +54,7 @@ show vmstat "$(awk '/^(thp_swpout|thp_swpout_fallback|thp_swpin|thp_swpin_fallba
 TAINT="$(rd /proc/sys/kernel/tainted)"
 show tainted "$TAINT"
 [[ "$TAINT" =~ ^[0-9]+$ ]] && (( TAINT & 128 )) && warn "kernel oopsed since boot (taint D): results are suspect, reboot"
+[[ "$TAINT" =~ ^[0-9]+$ ]] && (( TAINT & 16384 )) && warn "a CPU had a soft lockup since boot (taint L): trial times can hide stalls, check dmesg"
 
 for w in ${WARNINGS[@]+"${WARNINGS[@]}"}; do echo "WARN: $w"; done
 exit 0
