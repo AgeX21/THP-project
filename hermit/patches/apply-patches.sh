@@ -9,7 +9,10 @@
 #   5. hermit-page-vaddrs-bounds.patch  fix: size the per-pfn vaddr array by max_pfn and
 #      bounds-check it (was a fixed 400 GB: pages above 400 GB physical wrote out of bounds).
 #      Independent of patches 1-4.
-#   6. hermit-thp-swapin-debug.patch  only with --debug: /proc/vmstat counters for why a THP
+#   6. hermit-thp-vpage-guard.patch  fix: keep THPs off Hermit's vpage fast path in reclaim
+#      (hermit_try_to_unmap BUG_ONs on TTU_SPLIT_HUGE_PMD: kernel BUG at mm/rmap.c:1968,
+#      seen Dec 29-30 with thp-swapin on BFS). Independent of patches 1-5.
+#   7. hermit-thp-swapin-debug.patch  only with --debug: /proc/vmstat counters for why a THP
 #      swap-in was skipped or fell back, and time in charge / read / mmap_write_lock.
 #      Needs patches 1 and 4. Remove it again with: patch -p1 -R < hermit-thp-swapin-debug.patch
 # Idempotent: a patch that is already applied is skipped.
@@ -21,7 +24,8 @@ DEBUG=0
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$(cd "${1:-$HERE/../linux-5.14-rc5}" && pwd)"
 PATCHES=(hermit-thp-swapin.patch hermit-memcg-fixes.patch hermit-lock-owner-fixes.patch
-         hermit-thp-swapin-keep-swap.patch hermit-page-vaddrs-bounds.patch)
+         hermit-thp-swapin-keep-swap.patch hermit-page-vaddrs-bounds.patch
+         hermit-thp-vpage-guard.patch)
 (( DEBUG )) && PATCHES+=(hermit-thp-swapin-debug.patch)
 
 is_applied() {

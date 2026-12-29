@@ -1,0 +1,19 @@
+--- a/mm/vmscan.c	2026-12-30 00:45:28.977685800 +0100
++++ b/mm/vmscan.c	2026-12-30 00:45:29.251775400 +0100
+@@ -1851,6 +1851,16 @@
+ 	unsigned long vaddr = 0;
+ 	if (!hmt_ctl_flag(HMT_VADDR_OUT))
+ 		return NULL;
++	/*
++	 * [THP] The vpage fast path (hermit_try_to_unmap, hermit_page_referenced)
++	 * handles 4 KB pages only: hermit_try_to_unmap() has
++	 * BUG_ON(flags & TTU_SPLIT_HUGE_PMD), which shrink_page_list sets for
++	 * every THP. A THP that is PTE-mapped once at its recorded vaddr passed
++	 * the checks below and hit that BUG (mm/rmap.c:1968). Leave THPs to the
++	 * stock rmap path, which splits the PMD.
++	 */
++	if (PageTransHuge(page))
++		return NULL;
+ 	vaddr = hmt_get_page_vaddr(page);
+ 	if (!vaddr)
+ 		return NULL;
