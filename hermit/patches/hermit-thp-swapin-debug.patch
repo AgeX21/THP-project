@@ -1,0 +1,159 @@
+--- a/include/linux/vm_event_item.h	2026-12-25 17:06:21.833675806 +0100
++++ b/include/linux/vm_event_item.h	2026-12-25 17:06:21.833675806 +0100
+@@ -106,6 +106,18 @@
+ 		THP_SWPIN, /* [THP swap-in] whole THP read from swap in one I/O */
+ 		THP_SWPIN_FALLBACK, /* [THP swap-in] gave up, fell back to 4 KB swap-in */
+ 		THP_SWPIN_CLEAN, /* [THP swap-in] kept the swap copy, mapped clean */
++		THP_SWPIN_SKIP_PTES, /* [THP swap-in debug] not tried: the PTEs are not 512 intact swap entries */
++		THP_SWPIN_SKIP_EXCL, /* [THP swap-in debug] not tried: a slot is shared or in the swap cache */
++		THP_SWPIN_FB_ALLOC, /* [THP swap-in debug] fallback: no free 2 MB page */
++		THP_SWPIN_FB_CHARGE, /* [THP swap-in debug] fallback: memcg charge failed */
++		THP_SWPIN_FB_IO, /* [THP swap-in debug] fallback: the 2 MB read failed */
++		THP_SWPIN_FB_VMA, /* [THP swap-in debug] fallback: the VMA changed during the read */
++		THP_SWPIN_FB_PMD, /* [THP swap-in debug] fallback: no page table any more (another fault installed the THP) */
++		THP_SWPIN_FB_RECHECK, /* [THP swap-in debug] fallback: PTEs or slots changed during the read */
++		THP_SWPIN_CHARGE_US, /* [THP swap-in debug] microseconds in mem_cgroup_charge() */
++		THP_SWPIN_READ_US, /* [THP swap-in debug] microseconds in the 2 MB read */
++		THP_SWPIN_LOCKWAIT_US, /* [THP swap-in debug] microseconds waiting for mmap_write_lock */
++		THP_SWPIN_LOCKED_US, /* [THP swap-in debug] microseconds holding mmap_write_lock */
+ #endif
+ #ifdef CONFIG_MEMORY_BALLOON
+ 		BALLOON_INFLATE,
+--- a/mm/khugepaged.c	2026-12-25 17:06:21.833675806 +0100
++++ b/mm/khugepaged.c	2026-12-25 17:06:21.837675753 +0100
+@@ -1287,7 +1287,11 @@
+ 	swp_entry_t base;
+ 	pmd_t *pmd, _pmd;
+ 	pte_t *pte;
+-	bool soft_dirty, intact;
++	bool soft_dirty, intact, excl;
++	/* [THP swap-in debug] why we fell back, and where the time went */
++	enum vm_event_item fb = THP_SWPIN_FB_ALLOC;
++	u64 t0, t_lock = 0;
++	int charge_err;
+ 	/*
+ 	 * Keep the swap copy (see the end of this function) only on a read
+ 	 * fault: a write fault would drop it again right away.
+@@ -1342,11 +1346,17 @@
+ 	 * a forked child, or in the swap cache is left to the 4 KB path.
+ 	 */
+ 	pte = pte_offset_map_lock(mm, vmf->pmd, haddr, &ptl);
+-	intact = thp_swapin_ptes_intact(pte, base, &soft_dirty) &&
+-		 swap_entries_exclusive(base, HPAGE_PMD_NR);
++	intact = thp_swapin_ptes_intact(pte, base, &soft_dirty);
++	excl = intact && swap_entries_exclusive(base, HPAGE_PMD_NR);
+ 	pte_unmap_unlock(pte, ptl);
+-	if (!intact)
++	if (!intact) {
++		count_vm_event(THP_SWPIN_SKIP_PTES);
++		return 0;
++	}
++	if (!excl) {
++		count_vm_event(THP_SWPIN_SKIP_EXCL);
+ 		return 0;
++	}
+ 
+ 	/*
+ 	 * From here on we always return VM_FAULT_RETRY: the mmap_lock is
+@@ -1361,8 +1371,12 @@
+ 		goto fallback;
+ 	prep_transhuge_page(new_page);
+ 	/* may reclaim from the memcg: that is why no lock is held here */
+-	if (mem_cgroup_charge(new_page, mm, GFP_KERNEL)) {
++	t0 = ktime_get_ns();
++	charge_err = mem_cgroup_charge(new_page, mm, GFP_KERNEL);
++	count_vm_events(THP_SWPIN_CHARGE_US, (ktime_get_ns() - t0) / 1000);
++	if (charge_err) {
+ 		put_page(new_page);
++		fb = THP_SWPIN_FB_CHARGE;
+ 		goto fallback;
+ 	}
+ 
+@@ -1374,10 +1388,14 @@
+ 	__SetPageLocked(new_page);
+ 	__SetPageSwapBacked(new_page);
+ 	set_page_private(new_page, base.val);
++	t0 = ktime_get_ns();
+ 	swap_readpage(new_page, true);
++	count_vm_events(THP_SWPIN_READ_US, (ktime_get_ns() - t0) / 1000);
+ 	set_page_private(new_page, 0);
+-	if (unlikely(!PageUptodate(new_page)))
++	if (unlikely(!PageUptodate(new_page))) {
++		fb = THP_SWPIN_FB_IO;
+ 		goto release_page;
++	}
+ 	/*
+ 	 * add_to_swap_cache() wants the page locked. The read completion
+ 	 * unlocked it, and nobody else knows the page yet, so this succeeds.
+@@ -1385,12 +1403,19 @@
+ 	if (keep_swap)
+ 		locked = keep_swap = trylock_page(new_page);
+ 
++	t0 = ktime_get_ns();
+ 	mmap_write_lock(mm);
+-	if (hugepage_vma_revalidate(mm, haddr, &vma))
++	t_lock = ktime_get_ns();
++	count_vm_events(THP_SWPIN_LOCKWAIT_US, (t_lock - t0) / 1000);
++	if (hugepage_vma_revalidate(mm, haddr, &vma)) {
++		fb = THP_SWPIN_FB_VMA;
+ 		goto out_up_write_free;
++	}
+ 	pmd = mm_find_pmd(mm, haddr);
+-	if (!pmd)
++	if (!pmd) {
++		fb = THP_SWPIN_FB_PMD;
+ 		goto out_up_write_free;
++	}
+ 
+ 	anon_vma_lock_write(vma->anon_vma);
+ 
+@@ -1436,6 +1461,7 @@
+ 		pmd_populate(mm, pmd, pmd_pgtable(_pmd));
+ 		spin_unlock(pmd_ptl);
+ 		anon_vma_unlock_write(vma->anon_vma);
++		fb = THP_SWPIN_FB_RECHECK;
+ 		goto out_up_write_free;
+ 	}
+ 	anon_vma_unlock_write(vma->anon_vma);
+@@ -1509,10 +1535,12 @@
+ 	count_vm_event(PGMAJFAULT);
+ 	count_memcg_event_mm(mm, PGMAJFAULT);
+ 
++	count_vm_events(THP_SWPIN_LOCKED_US, (ktime_get_ns() - t_lock) / 1000);
+ 	mmap_write_unlock(mm);
+ 	return VM_FAULT_RETRY;
+ 
+ out_up_write_free:
++	count_vm_events(THP_SWPIN_LOCKED_US, (ktime_get_ns() - t_lock) / 1000);
+ 	mmap_write_unlock(mm);
+ 	if (locked)
+ 		unlock_page(new_page);
+@@ -1520,6 +1548,7 @@
+ 	mem_cgroup_uncharge(new_page);
+ 	put_page(new_page);
+ fallback:
++	count_vm_event(fb);
+ 	count_vm_event(THP_SWPIN_FALLBACK);
+ 	return VM_FAULT_RETRY;
+ }
+--- a/mm/vmstat.c	2026-12-25 17:06:21.833675806 +0100
++++ b/mm/vmstat.c	2026-12-25 17:06:21.837675753 +0100
+@@ -1307,6 +1307,18 @@
+ 	"thp_swpin",
+ 	"thp_swpin_fallback",
+ 	"thp_swpin_clean",
++	"thp_swpin_skip_ptes",
++	"thp_swpin_skip_excl",
++	"thp_swpin_fb_alloc",
++	"thp_swpin_fb_charge",
++	"thp_swpin_fb_io",
++	"thp_swpin_fb_vma",
++	"thp_swpin_fb_pmd",
++	"thp_swpin_fb_recheck",
++	"thp_swpin_charge_us",
++	"thp_swpin_read_us",
++	"thp_swpin_lockwait_us",
++	"thp_swpin_locked_us",
+ #endif
+ #ifdef CONFIG_MEMORY_BALLOON
+ 	"balloon_inflate",
