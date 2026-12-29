@@ -1,0 +1,77 @@
+--- a/include/linux/hermit.h
++++ b/include/linux/hermit.h
+@@ -82,18 +82,25 @@
+  * [Hermit] vaddr field for reverse mapping
+  */
+ // vaddr array matches page struct array for phy pages
++// one entry per pfn below hermit_page_vaddrs_nr (max_pfn at boot); pages
++// above it (e.g. hotplugged memory) have no entry and read back as 0
+ extern unsigned long *hermit_page_vaddrs;
++extern unsigned long hermit_page_vaddrs_nr;
+ 
+ static inline unsigned long hmt_get_page_vaddr(struct page *page) {
+-	if (!hermit_page_vaddrs)
++	unsigned long pfn = page_to_pfn(page);
++
++	if (!hermit_page_vaddrs || pfn >= hermit_page_vaddrs_nr)
+ 		return 0;
+-	return hermit_page_vaddrs[page_to_pfn(page)];
++	return hermit_page_vaddrs[pfn];
+ }
+ 
+ static inline void hmt_set_page_vaddr(struct page *page, unsigned long vaddr) {
+-	if (!hermit_page_vaddrs)
++	unsigned long pfn = page_to_pfn(page);
++
++	if (!hermit_page_vaddrs || pfn >= hermit_page_vaddrs_nr)
+ 		return;
+-	hermit_page_vaddrs[page_to_pfn(page)] = vaddr;
++	hermit_page_vaddrs[pfn] = vaddr;
+ }
+ 
+ /*
+--- a/mm/hermit.c
++++ b/mm/hermit.c
+@@ -11,6 +11,9 @@
+ #include <linux/swap.h>
+ #include <linux/cpu.h>
+ #include <linux/delay.h>
++#include <linux/memblock.h>
++#include <linux/vmalloc.h>
++#include <linux/overflow.h>
+ 
+ #include "linux/hermit.h"
+ #include "linux/swap_stats.h"
+@@ -133,15 +136,25 @@
+  * [Hermit] vaddr field for reverse mapping
+  */
+ unsigned long *hermit_page_vaddrs = NULL;
++unsigned long hermit_page_vaddrs_nr = 0;
+ static int __init hermit_init_page_vaddrs(void)
+ {
+-	hermit_page_vaddrs =
+-		kvmalloc(sizeof(unsigned long) * (RMGRID_MAX_MEM / PAGE_SIZE),
+-			 GFP_KERNEL);
+-	memset(hermit_page_vaddrs, 0,
+-	       sizeof(unsigned long) * (RMGRID_MAX_MEM / PAGE_SIZE));
+-	pr_err("hermit_page_vaddrs init at 0x%lx\n",
+-	       (unsigned long)hermit_page_vaddrs);
++	/*
++	 * Index is the pfn, so size the array by the highest pfn, not by a
++	 * fixed RAM size: with a fixed 400 GB array, pages above 400 GB
++	 * physical (high NUMA nodes, CXL memory) wrote past its end.
++	 */
++	unsigned long nr = max_pfn;
++
++	hermit_page_vaddrs = vzalloc(array_size(nr, sizeof(unsigned long)));
++	if (!hermit_page_vaddrs) {
++		pr_err("hermit_page_vaddrs: cannot allocate %lu entries, vaddr rmap disabled\n",
++		       nr);
++		return 0;
++	}
++	hermit_page_vaddrs_nr = nr;
++	pr_info("hermit_page_vaddrs init at 0x%lx, %lu entries (max_pfn)\n",
++		(unsigned long)hermit_page_vaddrs, nr);
+ 	return 0;
+ }
+ early_initcall(hermit_init_page_vaddrs);

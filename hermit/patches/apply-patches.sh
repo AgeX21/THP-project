@@ -6,6 +6,9 @@
 #   4. hermit-thp-swapin-keep-swap.patch  keep the swap copy on a read-fault THP swap-in
 #      (less swap-out write-back; debugfs flag thp_swapin_keep_swap, off by default).
 #      It changes lines of patch 1, so it must come after it.
+#   5. hermit-page-vaddrs-bounds.patch  fix: size the per-pfn vaddr array by max_pfn and
+#      bounds-check it (was a fixed 400 GB: pages above 400 GB physical wrote out of bounds).
+#      Independent of patches 1-4.
 # Idempotent: a patch that is already applied is skipped.
 # Usage: ./apply-patches.sh [kernel-source-dir]   (default: ../linux-5.14-rc5)
 set -euo pipefail
@@ -13,7 +16,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$(cd "${1:-$HERE/../linux-5.14-rc5}" && pwd)"
 PATCHES=(hermit-thp-swapin.patch hermit-memcg-fixes.patch hermit-lock-owner-fixes.patch
-         hermit-thp-swapin-keep-swap.patch)
+         hermit-thp-swapin-keep-swap.patch hermit-page-vaddrs-bounds.patch)
 
 is_applied() {
     patch -p1 -R --dry-run -s -f < "$HERE/$1" >/dev/null 2>&1
