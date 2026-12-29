@@ -1,0 +1,21 @@
+#!/bin/sh
+exec tail -n +3 $0
+# Extra GRUB menu item for rs3labsrv10: the Hermit kernel with the boot params it needs.
+# Other kernels and the default boot entry are not touched. Survives update-grub.
+#
+# Install:  sudo install -m 755 41_hermit /etc/grub.d/ && sudo update-grub
+# Boot it once:  sudo grub-reboot 'Hermit 5.14 (THP study)' && sudo reboot
+#
+# mem=396G is required until the hermit-page-vaddrs-bounds patch is built (Hermit oopses above 400 GB).
+# CPUs 0-47 = NUMA node 0 (benchmarks), 48-95 = IRQs and housekeeping.
+# The insmod lines let GRUB read /boot, which sits on an ext4 partition of a software RAID (md0).
+
+menuentry 'Hermit 5.14 (THP study)' {
+    insmod part_gpt
+    insmod diskfilter
+    insmod mdraid1x
+    insmod ext2
+    search --no-floppy --fs-uuid --set=root 03fab814-6793-4116-8d95-adf9cabcb58a
+    linux /boot/vmlinuz-5.14.0-rc5-hermit root=UUID=03fab814-6793-4116-8d95-adf9cabcb58a ro transparent_hugepage=madvise nosmt mem=396G tsc=reliable nohz_full=0-47 rcu_nocbs=0-47 irqaffinity=48-95 mitigations=off
+    initrd /boot/initrd.img-5.14.0-rc5-hermit
+}
