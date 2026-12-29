@@ -52,8 +52,8 @@ step "Hermit flags"
 bash "$REPO/hermit/default-config.sh"     # async reclaim, batching, bypass swap cache, 16 reclaim threads
 ./set-swapin.sh                           # thp_swapin=Y, speculative_lock=N (Y silently disables THP swap-in)
 echo N > /sys/kernel/debug/hermit/thp_swapin_keep_swap
-for f in vaddr_swapout batch_swapout swap_thread bypass_swapcache speculative_io speculative_lock \
-         prefetch_thread sthd_cnt thp_swapin thp_swapin_keep_swap; do
+for f in vaddr_swapout batch_swapout bypass_swapcache speculative_io speculative_lock batch_tlb batch_io \
+         batch_account lazy_poll apt_reclaim thp_swapin thp_swapin_keep_swap sthd_cnt reclaim_mode; do
     printf '%s=%s ' "$f" "$(cat /sys/kernel/debug/hermit/$f)"
 done; echo
 

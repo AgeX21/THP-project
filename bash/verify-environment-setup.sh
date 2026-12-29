@@ -22,9 +22,11 @@ IB_IF="${IB_IF:-ibs5}"
 LOCAL_IP="${LOCAL_IP:-192.168.100.6}"
 MEM_SERVER_IP="${MEM_SERVER_IP:-192.168.100.5}"   # rs3labsrv9, rswap-server
 # Hermit debugfs flags after setup-all.sh (default-config.sh + set-swapin.sh; run.sh changes
-# thp_swapin / thp_swapin_keep_swap per config during a campaign).
-HERMIT_FLAGS="vaddr_swapout=Y batch_swapout=Y swap_thread=Y bypass_swapcache=Y speculative_io=Y
-              speculative_lock=N prefetch_thread=N sthd_cnt=16 thp_swapin=Y thp_swapin_keep_swap=N"
+# thp_swapin / thp_swapin_keep_swap per config during a campaign). The N ones are boot defaults
+# that nothing sets: also the campaign dec24 state. This Hermit has no swap_thread/prefetch_thread.
+HERMIT_FLAGS="vaddr_swapout=Y batch_swapout=Y bypass_swapcache=Y speculative_io=Y speculative_lock=N
+              batch_tlb=N batch_io=N batch_account=N lazy_poll=N apt_reclaim=N
+              thp_swapin=Y thp_swapin_keep_swap=N sthd_cnt=16 reclaim_mode=0"
 
 BACKEND=rdma
 while [[ $# -gt 0 ]]; do
@@ -221,7 +223,15 @@ fi
 header "11. Benchmark tools"
 PV="$(perf --version 2>/dev/null)"
 [[ "$PV" == *5.14* ]] && pass "$PV" || fail "perf '$PV': need the 5.14 build (Ubuntu's perf does not cover this kernel)"
-perf stat -e dtlb_load_misses.walk_completed -- true >/dev/null 2>&1 && pass "perf reads dTLB walk counters" || warn "perf cannot read dtlb_load_misses.walk_completed: no TLB data"
+# Same events as the harness: named if perf knows this CPU, else the raw Sapphire Rapids codes
+# (perf 5.14's tables stop at Ice Lake; DTLB_LOAD_MISSES.WALK_COMPLETED = event 0x12 umask 0xe).
+if perf stat -a -e dtlb_load_misses.walk_completed -- sleep 0.1 >/dev/null 2>&1; then
+    pass "perf reads dTLB walk counters (named events)"
+elif perf stat -a -e cpu/event=0x12,umask=0xe,name=dtlb_load_walks/ -- sleep 0.1 >/dev/null 2>&1; then
+    pass "perf reads dTLB walk counters (raw Sapphire Rapids codes, as the harness uses)"
+else
+    warn "perf cannot read dTLB walk counters (named or raw): the harness will stop unless PERF=0"
+fi
 for b in bfs pr; do
     [[ -x "$REPO/benchmark/gapbs/suite/$b" ]] && pass "GAPBS $b built" || fail "GAPBS $b missing (make -C benchmark/gapbs/suite)"
 done
