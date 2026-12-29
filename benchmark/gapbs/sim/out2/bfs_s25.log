@@ -1,0 +1,20 @@
+Generate Time:       0.27461
+Build Time:          11.24091
+Graph has 33554432 nodes and 536870662 undirected edges for degree: 15
+graph: index 0.27 GB, neighbors 4.29 GB
+trial 1 done in 15 s (refs 4k 94504010, 2m 28392547, iters 0)
+trial 2 done in 16 s (refs 4k 96262407, 2m 30829029, iters 0)
+trial 3 done in 18 s (refs 4k 104607289, 2m 38709321, iters 0)
+trial 4 done in 16 s (refs 4k 96568314, 2m 31181784, iters 0)
+trial 5 done in 19 s (refs 4k 108998217, 2m 42291308, iters 0)
+trial 6 done in 17 s (refs 4k 103022108, 2m 37370891, iters 0)
+trial 7 done in 16 s (refs 4k 97190646, 2m 31882609, iters 0)
+trial 8 done in 18 s (refs 4k 105974156, 2m 39842218, iters 0)
+trial 9 done in 14 s (refs 4k 93892256, 2m 22884092, iters 0)
+trial 10 done in 18 s (refs 4k 104021265, 2m 38235500, iters 0)
+trial 11 done in 16 s (refs 4k 97166155, 2m 31839782, iters 0)
+trial 12 done in 18 s (refs 4k 104590497, 2m 38704980, iters 0)
+trial 13 done in 18 s (refs 4k 105304664, 2m 39295821, iters 0)
+trial 14 done in 15 s (refs 4k 95321546, 2m 29632517, iters 0)
+trial 15 done in 16 s (refs 4k 96533997, 2m 31133776, iters 0)
+trial 16 done in 16 s (refs 4k 98033863, 2m 32763028, iters 0)

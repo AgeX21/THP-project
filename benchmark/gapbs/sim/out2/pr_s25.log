@@ -1,0 +1,7 @@
+Generate Time:       0.27446
+Build Time:          11.22771
+Graph has 33554432 nodes and 536870662 undirected edges for degree: 15
+graph: index 0.27 GB, neighbors 4.29 GB
+trial 1 done in 793 s (refs 4k 4297854055, 2m 3386358147, iters 4)
+trial 2 done in 777 s (refs 4k 4297854055, 2m 3386358147, iters 4)
+trial 3 done in 785 s (refs 4k 4297854055, 2m 3386358147, iters 4)
