@@ -1,337 +1,234 @@
 #!/usr/bin/env bash
 #
-# verify-environment-setup.sh
-# Verifies system configuration against Section 4.1 "General Experimental Setup"
+# verify-environment-setup.sh - check that rs3labsrv10 is ready for the Hermit THP experiments.
+# Run after a boot + bash/setup-all.sh (which calls it). Checks only, changes nothing.
 #
-# Usage:
-#   sudo ./verify-environment-setup.sh [--cpus <isolated_cpus>] [--cgroup <cgroup_path>]
-# Example:
-#   sudo ./verify-environment-setup.sh --cpus 2-7 --cgroup /sys/fs/cgroup/benchmark
-
+#   sudo bash/verify-environment-setup.sh [--dram]
+#     --dram   expect the local DRAM_BLK backend (/dev/hermitdram) instead of RDMA (/dev/hermitrdma)
+#
+# The expected values below are rs3labsrv10's; override any of them from the environment.
 set -uo pipefail
 
-# --- Color formatting ---
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-BOLD='\033[1m'
-NC='\033[0m' # No Color
+# ------------------------------------------------------------------ rs3labsrv10 expectations
+KVER="${KVER:-5.14.0-rc5-hermit}"
+BENCH_CPUS="${BENCH_CPUS:-0-47}"          # NUMA node 0: benchmarks, hermit cgroup, nohz_full
+HK_CPUS="${HK_CPUS:-48-95}"               # everything else: IRQs, housekeeping
+BOOT_PARAMS="${BOOT_PARAMS:-transparent_hugepage=madvise nosmt tsc=reliable nohz_full=$BENCH_CPUS rcu_nocbs=$BENCH_CPUS irqaffinity=$HK_CPUS mitigations=off}"
+CXL_CARDS="${CXL_CARDS:-2}"               # SMART CXA-4F1W; one missing = the Dec 24 bad state
+CGROUP="${CGROUP:-/sys/fs/cgroup/hermit}"
+SWAP_GB="${SWAP_GB:-48}"
+IB_DEV="${IB_DEV:-mlx5_1}"                # the CX-7, capped to HDR (setup-all.sh)
+IB_IF="${IB_IF:-ibs5}"
+LOCAL_IP="${LOCAL_IP:-192.168.100.6}"
+MEM_SERVER_IP="${MEM_SERVER_IP:-192.168.100.5}"   # rs3labsrv9, rswap-server
+# Hermit debugfs flags after setup-all.sh (default-config.sh + set-swapin.sh; run.sh changes
+# thp_swapin / thp_swapin_keep_swap per config during a campaign).
+HERMIT_FLAGS="vaddr_swapout=Y batch_swapout=Y swap_thread=Y bypass_swapcache=Y speculative_io=Y
+              speculative_lock=N prefetch_thread=N sthd_cnt=16 thp_swapin=Y thp_swapin_keep_swap=N"
 
-PASSED_COUNT=0
-FAILED_COUNT=0
-WARN_COUNT=0
-
-TARGET_CPUS=""
-TARGET_CGROUP="/sys/fs/cgroup/hermit"
-
-# --- Argument Parsing ---
+BACKEND=rdma
 while [[ $# -gt 0 ]]; do
     case $1 in
-        --cpus)
-            TARGET_CPUS="$2"
-            shift 2
-            ;;
-        --cgroup)
-            TARGET_CGROUP="$2"
-            shift 2
-            ;;
-        -h|--help)
-            echo "Usage: sudo $0 [--cpus <list_of_cpus>] [--cgroup <path>]"
-            echo "Example: sudo $0 --cpus 2-7 --cgroup /sys/fs/cgroup/hermit"
-            exit 0
-            ;;
-        *)
-            echo "Unknown option: $1"
-            exit 1
-            ;;
+        --dram) BACKEND=dram; shift ;;
+        -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
+        *) echo "Unknown option: $1 (see --help)"; exit 1 ;;
     esac
 done
+DISK="hermit$BACKEND"
 
-pass() {
-    echo -e "  [${GREEN}PASS${NC}] $1"
-    ((PASSED_COUNT++))
-}
+REPO="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+SRC="$REPO/hermit/linux-5.14-rc5"
+USER_HOME="$(getent passwd "${SUDO_USER:-$USER}" | cut -d: -f6)"
+BUILD="${BUILD:-$USER_HOME/hermit-build}"
+HMT=/sys/kernel/debug/hermit
+THP=/sys/kernel/mm/transparent_hugepage
 
-fail() {
-    echo -e "  [${RED}FAIL${NC}] $1"
-    ((FAILED_COUNT++))
-}
+# ------------------------------------------------------------------ output helpers
+RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; BLUE='\033[0;34m'; BOLD='\033[1m'; NC='\033[0m'
+PASSED=0; FAILED=0; WARNED=0
+pass()   { echo -e "  [${GREEN}PASS${NC}] $1"; PASSED=$((PASSED + 1)); }
+fail()   { echo -e "  [${RED}FAIL${NC}] $1"; FAILED=$((FAILED + 1)); }
+warn()   { echo -e "  [${YELLOW}WARN${NC}] $1"; WARNED=$((WARNED + 1)); }
+info()   { echo -e "  [${BLUE}INFO${NC}] $1"; }
+header() { echo -e "\n${BOLD}=== $1 ===${NC}"; }
+rd()     { cat "$1" 2>/dev/null || echo "n/a"; }
+picked() { sed -n 's/.*\[\(.*\)\].*/\1/p' "$1" 2>/dev/null; }
+# "0-3,8" -> "0,1,2,3,8": compare CPU lists whatever their spelling
+cpus()   { tr ',' '\n' <<<"$1" | awk -F- 'NF == 2 { for (i = $1; i <= $2; i++) print i; next } $1 != "" { print $1 }' | sort -n | paste -sd,; }
+# hex affinity mask ("ffff,0000ffff") -> CPU list
+mask_cpus() { python3 -c 'import sys; m = int(sys.argv[1].replace(",", ""), 16); print(",".join(str(i) for i in range(m.bit_length()) if m >> i & 1))' "$1"; }
 
-warn() {
-    echo -e "  [${YELLOW}WARN${NC}] $1"
-    ((WARN_COUNT++))
-}
-
-info() {
-    echo -e "  [${BLUE}INFO${NC}] $1"
-}
-
-header() {
-    echo -e "\n${BOLD}=== $1 ===${NC}"
-}
-
-# Ensure root access
 if [[ $EUID -ne 0 ]]; then
-   echo -e "${RED}Error: This script must be run as root to access sysfs/cgroup interfaces.${NC}" 
-   exit 1
+    echo -e "${RED}Run as root (debugfs and cgroup files are root-only): sudo $0${NC}"; exit 1
 fi
+echo -e "${BOLD}Verifying rs3labsrv10 for the Hermit experiments (backend: $BACKEND)${NC}"
 
-echo -e "${BOLD}Running Environment Verification...${NC}"
+# ================================================================== 1. kernel
+header "1. Kernel"
+CMDLINE="$(cat /proc/cmdline)"
+if [[ "$(uname -r)" == "$KVER" ]]; then pass "running $KVER ($(uname -v))"
+else fail "running $(uname -r), expected $KVER: grub-reboot into 'Hermit 5.14'"; fi
 
-# ==============================================================================
-# 1. HARDWARE TOPOLOGY & CACHES
-# ==============================================================================
-header "1. Hardware Platform, Caches & TLB Topology"
-
-# CPU Model
-CPU_MODEL=$(lscpu | grep "Model name:" | sed -e 's/Model name:[[:space:]]*//')
-info "CPU Model: ${CPU_MODEL:-Unknown}"
-
-# NUMA Nodes
-NUMA_NODES=$(lscpu | grep "NUMA node(s):" | awk '{print $3}')
-if [[ -n "$NUMA_NODES" ]]; then
-    if [[ "$NUMA_NODES" -eq 1 ]]; then
-        pass "NUMA configuration: Single socket/node detected ($NUMA_NODES node)."
-    else
-        warn "Multiple NUMA nodes detected ($NUMA_NODES nodes). Workloads MUST be bound to a single node via numactl/cgroups."
-    fi
-fi
-
-# Caches
-if [[ -d /sys/devices/system/cpu/cpu0/cache ]]; then
-    for idx in /sys/devices/system/cpu/cpu0/cache/index*; do
-        if [[ -f "$idx/level" && -f "$idx/size" ]]; then
-            LVL=$(cat "$idx/level")
-            TYPE=$(cat "$idx/type")
-            SIZE=$(cat "$idx/size")
-            info "Cache Level $LVL ($TYPE): $SIZE"
-        fi
-    done
+COMPILE_H="$BUILD/include/generated/compile.h"
+if [[ -f "$COMPILE_H" ]]; then
+    BUILT="$(sed -n 's/^#define UTS_VERSION "\(.*\)"/\1/p' "$COMPILE_H")"
+    if [[ "$BUILT" == "$(uname -v)" ]]; then pass "running kernel is the build in $BUILD"
+    else warn "running kernel ($(uname -v)) is not the build in $BUILD ($BUILT): reinstall or reboot"; fi
 else
-    warn "Could not inspect /sys/devices/system/cpu/cpu0/cache directly."
+    warn "$COMPILE_H missing: cannot tie the running kernel to a build"
 fi
 
-# TLB Information
-TLB_INFO=$(lscpu | grep -i "tlb" || true)
-if [[ -n "$TLB_INFO" ]]; then
-    echo "$TLB_INFO" | while IFS= read -r line; do info "$line"; done
+# The Dec 22 kernel wrote out of bounds above 400 GB physical; the bounds patch fixes it.
+if patch -p1 -R --dry-run -s -f -d "$SRC" < "$REPO/hermit/patches/hermit-page-vaddrs-bounds.patch" >/dev/null 2>&1; then
+    pass "page-vaddrs bounds patch is in the source tree (no mem= limit needed)"
+elif [[ "$CMDLINE" =~ (^| )mem=([0-9]+)G ]] && (( BASH_REMATCH[2] <= 400 )); then
+    warn "bounds patch not in $SRC, but mem=${BASH_REMATCH[2]}G keeps Hermit below 400 GB"
 else
-    info "TLB details not exposed via lscpu; inspect CPUID leaf 0x2 / 0x18 on this architecture."
+    fail "bounds patch not in $SRC and no mem=<=400G: Hermit corrupts memory above 400 GB (apply-patches.sh, rebuild)"
 fi
 
-# ==============================================================================
-# 2. HYPER-THREADING / SMT STATUS
-# ==============================================================================
-header "2. Simultaneous Multithreading (SMT / Hyper-Threading)"
+TAINT="$(rd /proc/sys/kernel/tainted)"
+if (( TAINT & 128 )); then fail "kernel oopsed since boot (taint $TAINT has D): results are suspect, reboot"
+elif (( TAINT & 16384 )); then warn "soft lockup since boot (taint $TAINT has L)"
+else pass "no oops or soft lockup since boot (taint $TAINT; O/E bits come from rswap-client)"; fi
+OOPS="$(dmesg 2>/dev/null | grep -cE 'Oops|BUG:|soft lockup|ghes_notify_nmi|Call Trace')"
+(( OOPS == 0 )) && pass "dmesg: no Oops/BUG/lockup/GHES lines" || warn "dmesg has $OOPS Oops/BUG/lockup/GHES lines: dmesg | grep -E 'Oops|BUG:|lockup|ghes'"
 
-if [[ -f /sys/devices/system/cpu/smt/control ]]; then
-    SMT_CTRL=$(cat /sys/devices/system/cpu/smt/control)
-    if [[ "$SMT_CTRL" == "off" || "$SMT_CTRL" == "notsupported" ]]; then
-        pass "SMT is disabled in kernel/firmware (/sys/.../smt/control: $SMT_CTRL)."
-    else
-        fail "SMT is ENABLED (/sys/.../smt/control: $SMT_CTRL). Disable SMT in BIOS or via 'echo off > /sys/devices/system/cpu/smt/control'."
-    fi
-else
-    # Fallback check using lscpu
-    THREADS_PER_CORE=$(lscpu | grep "Thread(s) per core:" | awk '{print $4}')
-    if [[ "$THREADS_PER_CORE" == "1" ]]; then
-        pass "SMT is disabled (1 thread per core reported by lscpu)."
-    else
-        fail "SMT appears ENABLED ($THREADS_PER_CORE threads per core). Expected 1."
-    fi
-fi
+CLK="$(rd /sys/devices/system/clocksource/clocksource0/current_clocksource)"
+[[ "$CLK" == tsc ]] && pass "clocksource tsc" || fail "clocksource $CLK (hpet costs ~26% of swap-in time): boot with tsc=reliable"
 
-# ==============================================================================
-# 3. CPU FREQUENCY & CLOCK DETERMINISM
-# ==============================================================================
-header "3. Dynamic Frequency Scaling (DVFS) & Turbo Boost"
+# ================================================================== 2. platform health
+header "2. Platform health"
+info "CPU: $(lscpu | sed -n 's/^Model name:[[:space:]]*//p'), online $(rd /sys/devices/system/cpu/online)"
+LOOP_MS="$(python3 -c 'import time
+t = time.time(); s = 0
+for i in range(1000000): s += i
+print(round((time.time() - t) * 1000))')"
+if (( LOOP_MS <= 200 )); then pass "speed check: 1M-iteration Python loop in ${LOOP_MS} ms (healthy ~80-130)"
+else fail "speed check: ${LOOP_MS} ms (healthy ~80-130): SMI storm? check the BMC health log for PC-0046, cold power cycle"; fi
 
-# Check CPU Governor
-GOV_FAIL=0
-TOTAL_CHECKED=0
-for gov in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
-    if [[ -f "$gov" ]]; then
-        ((TOTAL_CHECKED++))
-        val=$(cat "$gov")
-        if [[ "$val" != "performance" ]]; then
-            GOV_FAIL=1
-        fi
-    fi
+NCXL="$(lspci 2>/dev/null | grep -c 'CXA-4F1W')"
+if (( NCXL == CXL_CARDS )); then pass "$NCXL/$CXL_CARDS CXL cards enumerated"
+else warn "$NCXL/$CXL_CARDS CXL cards enumerated: on Dec 24 a missing card came with the SMI storm; a cold power cycle brought it back"; fi
+info "NUMA: $(for n in /sys/devices/system/node/node[0-9]*; do printf '%s=%s ' "${n##*/}" "$(rd "$n/cpulist")"; done)"
+info "memory: $(free -g | awk '/^Mem:/ {print $2 " GB total, " $7 " GB available"}')"
+
+# ================================================================== 3. boot parameters
+header "3. Boot parameters"
+info "/proc/cmdline: $CMDLINE"
+for p in $BOOT_PARAMS; do
+    if [[ " $CMDLINE " == *" $p "* ]]; then pass "$p"
+    else fail "missing $p (boot the 'Hermit 5.14' entry from /etc/grub.d/41_hermit)"; fi
 done
+N0="$(rd /sys/devices/system/node/node0/cpulist)"
+[[ "$(cpus "$N0")" == "$(cpus "$BENCH_CPUS")" ]] && pass "NUMA node 0 = $BENCH_CPUS" \
+    || fail "NUMA node 0 is $N0, expected $BENCH_CPUS: fix BENCH_CPUS/HK_CPUS and the boot entry"
 
-if [[ $TOTAL_CHECKED -eq 0 ]]; then
-    warn "cpufreq scaling_governor interface not present (CPU may be running under fixed hardware P-state or VM)."
-elif [[ $GOV_FAIL -eq 0 ]]; then
-    pass "All $TOTAL_CHECKED CPUs have scaling_governor set to 'performance'."
-else
-    fail "One or more CPUs are NOT using the 'performance' governor. Set via: cpupower frequency-set -g performance"
-fi
-
-# Check Turbo Boost / AMD Core Performance Boost
-BOOST_DISABLED=0
-
-# Intel pstate
+# ================================================================== 4. CPU frequency and SMT
+header "4. CPU frequency and SMT"
+SMT="$(rd /sys/devices/system/cpu/smt/control)"
+[[ "$SMT" == off || "$SMT" == forceoff || "$SMT" == notsupported ]] && pass "SMT $SMT" || fail "SMT $SMT (sudo bash/disable-smt.sh)"
+GOVS="$(cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor 2>/dev/null | sort | uniq -c | awk '{printf "%s(x%s) ", $2, $1}')"
+[[ "$GOVS" == "performance(x"* && "$GOVS" != *" "*"("* ]] && pass "governor $GOVS" || fail "governor $GOVS (sudo bash/set-cpu-preference.sh)"
 if [[ -f /sys/devices/system/cpu/intel_pstate/no_turbo ]]; then
-    NO_TURBO=$(cat /sys/devices/system/cpu/intel_pstate/no_turbo)
-    if [[ "$NO_TURBO" == "1" ]]; then
-        pass "Intel Turbo Boost is DEACTIVATED (/sys/.../intel_pstate/no_turbo = 1)."
-        BOOST_DISABLED=1
-    else
-        fail "Intel Turbo Boost is ACTIVE (/sys/.../intel_pstate/no_turbo = 0). Deactivate via 'echo 1 > /sys/devices/system/cpu/intel_pstate/no_turbo'."
-    fi
-# AMD / Generic cpufreq boost
+    [[ "$(rd /sys/devices/system/cpu/intel_pstate/no_turbo)" == 1 ]] && pass "turbo off (intel_pstate no_turbo=1)" || fail "turbo on (sudo bash/set-cpu-preference.sh)"
 elif [[ -f /sys/devices/system/cpu/cpufreq/boost ]]; then
-    BOOST=$(cat /sys/devices/system/cpu/cpufreq/boost)
-    if [[ "$BOOST" == "0" ]]; then
-        pass "CPU Boost is DEACTIVATED (/sys/.../cpufreq/boost = 0)."
-        BOOST_DISABLED=1
-    else
-        fail "CPU Boost is ACTIVE (/sys/.../cpufreq/boost = 1). Deactivate via 'echo 0 > /sys/devices/system/cpu/cpufreq/boost'."
-    fi
+    [[ "$(rd /sys/devices/system/cpu/cpufreq/boost)" == 0 ]] && pass "turbo off ($(rd /sys/devices/system/cpu/cpu0/cpufreq/scaling_driver) boost=0)" || fail "turbo on: cpufreq/boost=1 (sudo bash/set-cpu-preference.sh)"
 else
-    warn "Dynamic CPU boost control interface not detected. Verify Turbo/Boost is disabled in BIOS."
+    warn "no turbo control file: check the BIOS"
 fi
 
-# ==============================================================================
-# 4. TICK & INTERRUPT OFFLOADING (BOOT PARAMETERS)
-# ==============================================================================
-header "4. Boot Parameters: Tick & Interrupt Offloading"
+# ================================================================== 5. interrupts
+header "5. Interrupts"
+systemctl is-active --quiet irqbalance && fail "irqbalance is running: it moves IRQs back onto $BENCH_CPUS (sudo bash/disable-cpu-irq.sh)" \
+                                        || pass "irqbalance not running"
+DEF="$(mask_cpus "$(rd /proc/irq/default_smp_affinity)")"
+[[ "$DEF" == "$(cpus "$HK_CPUS")" ]] && pass "default IRQ affinity = $HK_CPUS" \
+    || fail "default IRQ affinity = $DEF, expected $HK_CPUS (sudo bash/disable-cpu-irq.sh)"
+ON_BENCH=0
+for f in /proc/irq/[0-9]*/effective_affinity_list; do
+    [[ -n "$(comm -12 <(cpus "$(rd "$f")" | tr ',' '\n' | sort) <(cpus "$BENCH_CPUS" | tr ',' '\n' | sort))" ]] && ON_BENCH=$((ON_BENCH + 1))
+done
+info "$ON_BENCH IRQs still land on $BENCH_CPUS (managed per-queue IRQs such as mlx5/nvme cannot be moved)"
 
-CMDLINE=$(cat /proc/cmdline)
-info "Kernel /proc/cmdline: $CMDLINE"
-
-# nohz_full
-if [[ "$CMDLINE" =~ nohz_full=([^ ]+) ]]; then
-    NOHZ_CPUS="${BASH_REMATCH[1]}"
-    pass "Tickless core configuration found: nohz_full=$NOHZ_CPUS"
+# ================================================================== 6. cgroup
+header "6. hermit cgroup"
+grep -q '^cgroup2 /sys/fs/cgroup ' /proc/mounts && pass "cgroup v2 at /sys/fs/cgroup" || fail "cgroup v2 not mounted at /sys/fs/cgroup"
+for c in cpuset memory; do
+    grep -qw "$c" /sys/fs/cgroup/cgroup.subtree_control && pass "$c controller delegated" || fail "$c not in cgroup.subtree_control (sudo bash/setup-cgroup.sh)"
+done
+if [[ -d "$CGROUP" ]]; then
+    [[ "$(cpus "$(rd "$CGROUP/cpuset.cpus")")" == "$(cpus "$BENCH_CPUS")" ]] && pass "$CGROUP cpus = $BENCH_CPUS" || fail "$CGROUP cpus = $(rd "$CGROUP/cpuset.cpus"), expected $BENCH_CPUS"
+    [[ "$(rd "$CGROUP/cpuset.mems")" == 0 ]] && pass "$CGROUP mems = 0" || fail "$CGROUP mems = $(rd "$CGROUP/cpuset.mems"), expected 0"
+    PART="$(rd "$CGROUP/cpuset.cpus.partition")"
+    [[ "$PART" == root || "$PART" == isolated ]] && pass "partition $PART" || fail "partition '$PART', expected root (5.14) or isolated"
+    info "memory.max=$(rd "$CGROUP/memory.max") memory.high=$(rd "$CGROUP/memory.high") (the harness sets the limit per run)"
 else
-    fail "Missing 'nohz_full' in kernel cmdline. Timer ticks are active on all cores."
+    fail "$CGROUP missing (sudo bash/setup-cgroup.sh)"
 fi
 
-# rcu_nocbs
-if [[ "$CMDLINE" =~ rcu_nocbs=([^ ]+) ]]; then
-    RCU_CPUS="${BASH_REMATCH[1]}"
-    pass "RCU callback offloading found: rcu_nocbs=$RCU_CPUS"
+# ================================================================== 7. THP and khugepaged
+header "7. THP and khugepaged (baseline; run.sh changes them per config)"
+[[ "$(picked $THP/enabled)" == madvise ]] && pass "THP enabled = madvise" || warn "THP enabled = $(picked $THP/enabled), baseline is madvise"
+[[ "$(rd $THP/khugepaged/defrag)" == 0 ]] && pass "khugepaged defrag 0" || warn "khugepaged defrag $(rd $THP/khugepaged/defrag) (sudo bash/manage-khugepaged.sh disable --thp-mode madvise)"
+[[ "$(rd $THP/khugepaged/max_ptes_swap)" == 0 ]] && pass "khugepaged max_ptes_swap 0" || warn "khugepaged max_ptes_swap $(rd $THP/khugepaged/max_ptes_swap), baseline 0"
+SLEEP="$(rd $THP/khugepaged/scan_sleep_millisecs)"
+[[ "$SLEEP" =~ ^[0-9]+$ ]] && (( SLEEP >= 86400000 )) && pass "khugepaged asleep (scan every ${SLEEP} ms)" \
+    || warn "khugepaged scans every ${SLEEP} ms: it collapses pages behind the benchmark's back (baseline 604800000)"
+
+# ================================================================== 8. Hermit
+header "8. Hermit flags"
+if [[ -d "$HMT" ]]; then
+    for kv in $HERMIT_FLAGS; do
+        k="${kv%%=*}"; want="${kv#*=}"
+        if [[ ! -e "$HMT/$k" ]]; then fail "$HMT/$k missing (patch not built in?)"; continue; fi
+        got="$(rd "$HMT/$k")"
+        [[ "$got" == "$want" ]] && pass "$k = $got" || fail "$k = $got, expected $want (sudo bash/setup-all.sh)"
+    done
+    [[ "$(rd $HMT/thp_swapin)" == Y && "$(rd $HMT/speculative_lock)" == Y ]] && fail "speculative_lock=Y silently disables THP swap-in"
 else
-    fail "Missing 'rcu_nocbs' in kernel cmdline. RCU callbacks will preempt benchmark cores."
+    fail "$HMT missing (debugfs not mounted, or not a Hermit kernel)"
 fi
 
-# irqaffinity
-if [[ "$CMDLINE" =~ irqaffinity=([^ ]+) ]]; then
-    IRQ_AFF="${BASH_REMATCH[1]}"
-    pass "Default IRQ affinity parameter found: irqaffinity=$IRQ_AFF"
+# ================================================================== 9. swap backend
+header "9. Swap ($BACKEND backend, /dev/$DISK)"
+grep -q '^rswap_client ' /proc/modules && pass "rswap_client loaded" || fail "rswap_client not loaded (sudo bash/setup-all.sh$([[ $BACKEND == dram ]] && echo ' dram'))"
+[[ -d "/sys/block/$DISK" ]] && pass "/dev/$DISK registered (module built for $BACKEND)" \
+    || fail "/sys/block/$DISK missing: module not loaded, or built for the other backend"
+ACTIVE="$(awk 'NR > 1 {print $1}' /proc/swaps | paste -sd' ')"
+if [[ "$ACTIVE" == "/dev/$DISK" ]]; then
+    read -r SIZE USED < <(awk -v d="/dev/$DISK" '$1 == d {print $3, $4}' /proc/swaps)
+    pass "only /dev/$DISK is active swap"
+    (( SIZE >= SWAP_GB * 1048576 - 4 )) && pass "swap size $((SIZE / 1048576)) GB" || fail "swap size ${SIZE} kB, expected ${SWAP_GB} GB"
+    (( USED < 1048576 )) && pass "swap used ${USED} kB" || warn "${USED} kB already in swap from an earlier run"
 else
-    warn "Missing 'irqaffinity' in cmdline. Checking runtime default_smp_affinity..."
+    fail "active swap: '${ACTIVE:-none}', expected only /dev/$DISK (/swap.img must be off)"
 fi
 
-# Runtime default IRQ affinity check
-if [[ -f /proc/irq/default_smp_affinity ]]; then
-    info "Runtime default_smp_affinity mask: $(cat /proc/irq/default_smp_affinity)"
+# ================================================================== 10. RDMA link
+if [[ $BACKEND == rdma ]]; then
+    header "10. RDMA link to the memory server"
+    P="/sys/class/infiniband/$IB_DEV/ports/1"
+    [[ "$(rd $P/state)" == *ACTIVE* ]] && pass "$IB_DEV port ACTIVE" || fail "$IB_DEV port $(rd $P/state) (sudo bash/setup-all.sh redoes the IB setup)"
+    [[ "$(rd $P/rate)" == "200 Gb/sec"* ]] && pass "$IB_DEV rate $(rd $P/rate)" \
+        || fail "$IB_DEV rate $(rd $P/rate), expected 200 Gb/sec (HDR cap: OpenSM 3.3 cannot bring up NDR)"
+    ip -br addr show "$IB_IF" 2>/dev/null | grep -q " $LOCAL_IP/" && pass "$IB_IF has $LOCAL_IP" || fail "$IB_IF has no $LOCAL_IP"
+    ping -c2 -W1 "$MEM_SERVER_IP" >/dev/null 2>&1 && pass "memory server $MEM_SERVER_IP answers" || fail "memory server $MEM_SERVER_IP does not answer over IB"
+    info "rswap-server on srv9 must be started fresh with $(lscpu -p=CPU -b | grep -vc '^#') host CPUs (online CPUs here)"
 fi
 
-# ==============================================================================
-# 5. CGROUP V2 CPU PARTITIONS (cpuset.cpus.partition = isolated)
-# ==============================================================================
-header "5. cgroup v2 Isolated CPU Partitions"
+# ================================================================== 11. tools
+header "11. Benchmark tools"
+PV="$(perf --version 2>/dev/null)"
+[[ "$PV" == *5.14* ]] && pass "$PV" || fail "perf '$PV': need the 5.14 build (Ubuntu's perf does not cover this kernel)"
+perf stat -e dtlb_load_misses.walk_completed -- true >/dev/null 2>&1 && pass "perf reads dTLB walk counters" || warn "perf cannot read dtlb_load_misses.walk_completed: no TLB data"
+for b in bfs pr; do
+    [[ -x "$REPO/benchmark/gapbs/suite/$b" ]] && pass "GAPBS $b built" || fail "GAPBS $b missing (make -C benchmark/gapbs/suite)"
+done
+FREE_GB="$(df -BG --output=avail "$USER_HOME" | tail -n1 | tr -dc 0-9)"
+(( FREE_GB >= 20 )) && pass "$FREE_GB GB free in $USER_HOME" || warn "only $FREE_GB GB free in $USER_HOME (a campaign writes ~1 GB of results, a kernel build ~3 GB)"
 
-# Check cgroup v2 mount
-# Read the type from /proc/mounts: uutils stat (Ubuntu 25.10+) prints
-# "UNKNOWN (0x63677270)" instead of "cgroup2fs" for the cgroup2 magic.
-CGROUP_FS_TYPE=$(awk '$2 == "/sys/fs/cgroup" { t = $3 } END { print t }' /proc/mounts 2>/dev/null || true)
-if [[ -z "$CGROUP_FS_TYPE" ]]; then
-    CGROUP_FS_TYPE=$(stat -fc %T /sys/fs/cgroup 2>/dev/null || true)
-fi
-if [[ "$CGROUP_FS_TYPE" == "cgroup2" || "$CGROUP_FS_TYPE" == "cgroup2fs" ||
-      "$CGROUP_FS_TYPE" == *0x63677270* ]]; then
-    pass "cgroup v2 unified hierarchy is mounted at /sys/fs/cgroup."
-else
-    fail "cgroup v2 is NOT mounted at /sys/fs/cgroup (detected: ${CGROUP_FS_TYPE:-none}). Required for isolated CPU partitions."
-fi
-
-# Check controllers in root
-if [[ -f /sys/fs/cgroup/cgroup.controllers ]]; then
-    ROOT_CTRLS=$(cat /sys/fs/cgroup/cgroup.controllers)
-    if [[ "$ROOT_CTRLS" =~ "cpuset" ]]; then
-        pass "cpuset controller is available in cgroup v2."
-    else
-        fail "'cpuset' controller missing from /sys/fs/cgroup/cgroup.controllers."
-    fi
-    if [[ "$ROOT_CTRLS" =~ "memory" ]]; then
-        pass "'memory' controller is available in cgroup v2."
-    else
-        fail "'memory' controller missing from /sys/fs/cgroup/cgroup.controllers."
-    fi
-fi
-
-# Check target benchmark cgroup partition status
-if [[ -d "$TARGET_CGROUP" ]]; then
-    info "Inspecting benchmark cgroup: $TARGET_CGROUP"
-    
-    if [[ -f "$TARGET_CGROUP/cpuset.cpus.partition" ]]; then
-        PARTITION_STATUS=$(cat "$TARGET_CGROUP/cpuset.cpus.partition")
-        if [[ "$PARTITION_STATUS" == "isolated" || "$PARTITION_STATUS" == "root" ]]; then
-            pass "$TARGET_CGROUP has cpuset.cpus.partition = $PARTITION_STATUS (exclusive partition domain active)."
-        else
-            fail "$TARGET_CGROUP partition is '$PARTITION_STATUS'. Expected 'isolated'."
-        fi
-    else
-        fail "$TARGET_CGROUP/cpuset.cpus.partition does not exist. Ensure cpuset is delegated in subtree_control."
-    fi
-    
-    if [[ -f "$TARGET_CGROUP/cpuset.cpus" ]]; then
-        info "Assigned cores in $TARGET_CGROUP: $(cat "$TARGET_CGROUP/cpuset.cpus")"
-    fi
-else
-    warn "Target cgroup '$TARGET_CGROUP' does not exist yet. Verify partition state after creating it."
-fi
-
-# ==============================================================================
-# 6. BASELINE STORAGE & DAEMON POLICY (khugepaged & null_blk)
-# ==============================================================================
-header "6. Baseline Daemon & Swap Policies (khugepaged & null_blk)"
-
-# khugepaged state
-if [[ -f /sys/kernel/mm/transparent_hugepage/enabled ]]; then
-    THP_STATE=$(cat /sys/kernel/mm/transparent_hugepage/enabled)
-    info "THP sysfs state: $THP_STATE"
-fi
-
-if [[ -f /sys/kernel/mm/transparent_hugepage/khugepaged/defrag ]]; then
-    DEFRAG_STATE=$(cat /sys/kernel/mm/transparent_hugepage/khugepaged/defrag)
-    if [[ "$DEFRAG_STATE" == "0" ]]; then
-        pass "khugepaged defrag is disabled (0)."
-    else
-        warn "khugepaged defrag is $DEFRAG_STATE. Should be 0 for Exps 1-3."
-    fi
-fi
-
-# null_blk module availability
-if lsmod | grep -q "null_blk"; then
-    pass "null_blk kernel module is loaded."
-    if [[ -d /sys/block/nullb0 ]]; then
-        pass "nullb0 block device is active."
-    fi
-elif modinfo null_blk &>/dev/null; then
-    info "null_blk module is available to load via 'modprobe null_blk'."
-else
-    warn "null_blk module not found in current kernel modules."
-fi
-
-# ==============================================================================
-# SUMMARY
-# ==============================================================================
-echo -e "\n${BOLD}======================================================================${NC}"
-echo -e "${BOLD}                     VERIFICATION SUMMARY                             ${NC}"
-echo -e "${BOLD}======================================================================${NC}"
-echo -e "  Passed checks:   ${GREEN}$PASSED_COUNT${NC}"
-echo -e "  Failed checks:   ${RED}$FAILED_COUNT${NC}"
-echo -e "  Warnings:        ${YELLOW}$WARN_COUNT${NC}"
-
-if [[ $FAILED_COUNT -eq 0 ]]; then
-    echo -e "\n${GREEN}${BOLD}Result: Host meets requirements.${NC}\n"
-    exit 0
-else
-    echo -e "\n${RED}${BOLD}Result: Host DOES NOT meet all requirements. Correct failed items above.${NC}\n"
-    exit 1
-fi
+# ================================================================== summary
+echo -e "\n${BOLD}Summary:${NC} ${GREEN}$PASSED passed${NC}, ${RED}$FAILED failed${NC}, ${YELLOW}$WARNED warnings${NC}"
+if (( FAILED == 0 )); then echo -e "${GREEN}${BOLD}Ready.${NC}"; exit 0
+else echo -e "${RED}${BOLD}Not ready: fix the FAIL lines above.${NC}"; exit 1; fi
