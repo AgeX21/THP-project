@@ -1,6 +1,8 @@
 #!/bin/bash
-# One-shot campaign: every (workload, thread count, configuration) through harness/run-gapbs-tlb.sh,
-# which records time, RDMA bandwidth, swap/THP counters and huge-page counts per memory limit.
+# Current sweep (Dec 29; the Dec 24 campaign lists are in git b6dfc1a): BFS, 8 threads, 90/50/10 %, thp-swapin vs
+# thp-swapin-keep, on a kernel built with hermit-thp-swapin-debug.patch (apply-patches.sh --debug).
+# Its counters (extra summary.csv columns) say why THP swap-ins were skipped or fell back
+# (skip_excl vs fb_recheck) and how long mmap_write_lock was waited for and held.
 #
 #   sudo benchmark/gapbs/run.sh [campaign-name]      (default: a new name with today's date)
 #   DRY_RUN=1 benchmark/gapbs/run.sh                 (print the plan, run nothing)
@@ -17,14 +19,12 @@
 # Change the lists below to change the campaign.
 set -uo pipefail
 
-WORKLOADS=(pr bfs)
-THREADS_LIST=(8 16 32 48)
+WORKLOADS=(bfs)
+THREADS_LIST=(8)
+export PERCENTAGES="${PERCENTAGES:-90 50 10}"
 
 # name                THP mode  THP_SWAPIN  KEEP_SWAP  KHUGEPAGED
 CONFIGS=(
-    "never             never     0           0          0"   # 4 KB pages only
-    "4k-swapin-khuge   always    0           0          1"   # THP swap-out, 4 KB swap-in, khugepaged re-collapses
-    "thp-swapin-khuge  always    1           0          1"   # Hermit whole-THP swap-in + khugepaged
     "thp-swapin        always    1           0          0"   # Hermit whole-THP swap-in
     "thp-swapin-keep   always    1           1          0"   # + keep the swap copy (bandwidth fix)
 )
@@ -43,7 +43,7 @@ REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
 HARNESS="$SCRIPT_DIR/harness/run-gapbs-tlb.sh"
 source "$REPO_ROOT/bash/own.sh"
 
-NAME="${1:-$(date +%Y%m%d_%H%M)}"
+NAME="${1:-debug_$(date +%Y%m%d_%H%M)}"
 CAMPAIGN="$SCRIPT_DIR/results/campaign_${NAME}"
 INDEX="$CAMPAIGN/index.csv"
 CGROUP="/sys/fs/cgroup/hermit"
@@ -89,7 +89,12 @@ MISSING="$(comm -23 <(expand_cpus "0-$(( $(max_threads) - 1 ))" | sort) \
                      <(expand_cpus "$(cat "$CGROUP/cpuset.cpus.effective")" | sort) | sort -n | paste -sd,)"
 [[ -z "$MISSING" ]] || die "CPUs $MISSING are not in the hermit cgroup ($(cat "$CGROUP/cpuset.cpus.effective")): rerun bash/setup-cgroup.sh"
 TAINT0="$(cat /proc/sys/kernel/tainted)"
+grep -q '^thp_swpin_skip_excl ' /proc/vmstat ||
+    die "this kernel has no THP swap-in debug counters: rebuild it with hermit/patches/apply-patches.sh --debug"
 (( TAINT0 & 128 )) && die "the kernel already oopsed since boot (taint D): reboot first"
+(( TAINT0 & 16384 )) && [[ "${ALLOW_SOFTLOCKUP:-0}" != "1" ]] &&
+    die "a CPU already had a soft lockup since boot (taint L): trial times can hide stalls.
+       Check dmesg, reboot first, or ALLOW_SOFTLOCKUP=1 to run anyway"
 
 mkdir -p "$CAMPAIGN/logs"
 [[ -f "$INDEX" ]] || echo "workload,threads,config,thp,thp_swapin,keep_swap,khugepaged,status,exit_code,start,end,minutes,dir" > "$INDEX"
@@ -127,6 +132,7 @@ for c in "${CONFIGS[@]}"; do
     used=$(awk 'NR > 1 {s += $4} END {print s + 0}' /proc/swaps)
     (( used < 1024 * 1024 )) || echo "WARNING: ${used} kB still in swap from an earlier run"
 
+    dmesg_n0=$(dmesg | wc -l)
     start=$(date +%s)
     OUT_DIR="$out" LABEL="$cfg" THP_SWAPIN="$sw" KEEP_SWAP="$keep" KHUGEPAGED="$kh" \
         "$HARNESS" "$wl" "$thp" "$t" 2>&1 | tee "$log"
@@ -137,7 +143,17 @@ for c in "${CONFIGS[@]}"; do
     n_limits=$(wc -w <<<"${PERCENTAGES:-100 90 80 70 60 50 40 30 20 10}")
     rows=0; [[ -f "$out/summary.csv" ]] && rows=$(( $(wc -l < "$out/summary.csv") - 1 ))
     bad_rows=$(awk -F, 'NR > 1 && $6 != 0' "$out/summary.csv" 2>/dev/null | wc -l)
-    if [[ $rc -eq 0 && $rows -eq $n_limits && $bad_rows -eq 0 ]]; then
+    # Kernel messages printed during the run; a soft lockup, RCU stall or hung task means some
+    # trial times include a stall that is not the workload's.
+    kmsg="$CAMPAIGN/logs/${cfg}_${wl}_t${t}.dmesg"
+    dmesg | tail -n +$(( dmesg_n0 + 1 )) > "$kmsg"
+    [[ -s "$kmsg" ]] || rm -f "$kmsg"
+    stall=0
+    [[ -s "$kmsg" ]] && grep -qiE 'soft lockup|rcu.*stall|blocked for more than' "$kmsg" && stall=1
+    if [[ $stall -eq 1 ]]; then
+        status="failed(stall: see ${kmsg##*/})"
+        failed=$((failed + 1))
+    elif [[ $rc -eq 0 && $rows -eq $n_limits && $bad_rows -eq 0 ]]; then
         status=ok
         echo "$out" > "$done_mark"
     else
@@ -154,6 +170,11 @@ for c in "${CONFIGS[@]}"; do
         echo "STOPPING: $wl t=$t $cfg failed after $(( end - start )) s, before any memory limit ran." >&2
         echo "          See $log, fix the cause, then rerun: sudo $0 $NAME" >&2
         exit 3
+    fi
+    if [[ $stall -eq 1 ]]; then
+        echo "STOPPING: a soft lockup / RCU stall / hung task during this run ($kmsg)." >&2
+        echo "          Its times are not trustworthy. Find the cause, reboot, then rerun: sudo $0 $NAME" >&2
+        exit 4
     fi
     if (( $(cat /proc/sys/kernel/tainted) & 128 )); then
         echo "STOPPING: the kernel oopsed during this run (taint D). Reboot, then rerun: sudo $0 $NAME" >&2
