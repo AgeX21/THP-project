@@ -628,9 +628,11 @@ prepare_and_reclaim() {
         echo "  [Reclaim] 2. Triggering deterministic swap-out (memory.high = 0)..."
         echo 0 > "$CGROUP/memory.high"
 
-        # Poll until less than one huge page of anon memory is left resident: the last few
-        # hundred KB (Dec 24: 4 KB to 1.5 MB) often never leave, and waiting for exactly 0 made
-        # 123 of 197 reclaims sit out the full timeout.
+        # Poll until resident anonymous memory reaches zero, or the timeout. Do not stop
+        # earlier (tried Dec 29: stop below 2 MiB): memory.stat anon counts only mapped
+        # pages, so the swap-out is still in flight, and the thp-swapin configs (which
+        # always sat out the timeout on Dec 24) then hit kernel BUG mm/rmap.c:1968 in
+        # hermit_try_to_unmap within a second of the trial starting.
         local timeout=15
         local start_time
         start_time=$(date +%s)
@@ -641,7 +643,7 @@ prepare_and_reclaim() {
             local cur
             cur=$(cat "$CGROUP/memory.current" 2>/dev/null || echo 0)
 
-            if (( ${anon:-0} < 2097152 )) || [[ "$cur" -eq 0 ]]; then
+            if [[ "$anon" -eq 0 ]] || [[ "$cur" -eq 0 ]]; then
                 echo "  [Reclaim] Swap-out complete. Resident anon: $anon bytes, current: $cur bytes."
                 break
             fi
