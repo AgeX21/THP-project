@@ -1,0 +1,55 @@
+============================================================
+Run: 4 | THP: always | Percent: 70% | Limit: 3607772529 bytes
+Date: Thu Dec 24 15:48:18 CET 2026
+============================================================
+  [Reclaim] 4. Setting memory.max = 3607772529 bytes and memory.high = max...
+Reclaim: 0.029 s | RDMA (link) tx=221497920 B rx=35252 B peak tx=NaN Gb/s | est swap 220200960 B
+Resetting Hermit stats...
+Cgroup events BEFORE run:
+low 0
+high 0
+max 5572492
+oom 0
+oom_kill 0
+Trial Time:          2.15792
+Trial Time:          1.93359
+Trial Time:          1.92639
+Trial Time:          1.92216
+Trial Time:          1.92255
+Trial Time:          1.92317
+Trial Time:          1.93117
+Trial Time:          1.94398
+Trial Time:          1.93952
+Trial Time:          1.92268
+Trial Time:          1.91055
+Trial Time:          1.93388
+Trial Time:          1.92822
+Trial Time:          1.92868
+Trial Time:          1.96278
+Trial Time:          1.95208
+Average Time:        1.94621
+Waiting for input
+THP vmstat delta (thp_fault_alloc thp_fault_fallback thp_collapse_alloc thp_collapse_alloc_failed thp_split_pmd thp_split_page thp_deferred_split_page thp_swpin_clean): 1947 74 0 0 111240 0 0 0
+khugepaged: pages_collapsed +0, full_scans +287
+cgroup anon/anon_thp/swap bytes: start 3576139776 3560964096 0 -> end 3297640448 3284140032 0 | anon_thp min/max/mean 3284140032/3560964096/3488029810
+TLB shootdown IPIs (/proc/interrupts): total=12951840 per-cpu=[ 276236 267757 269228 269843 270127 265069 265145 271943 273192 273342 268327 265314 275387 264077 267380 272612 268933 268734 270134 268564 269509 266782 272533 265588 265713 272189 272894 272296 268141 269218 269799 270847 270110 269015 271431 278972 265431 270387 270214 264419 266931 275613 267249 274684 271811 267611 268209 272899 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 ]
+perf: tlb_flush=14263070 dtlb_walks=3317721215 (load=3272534401 store=45186814 4k=2911605604 2m=403172759)
+RDMA (link): tx=235035570352 B rx=305037830856 B | avg tx=60.211 rx=78.143 Gb/s | peak tx=61.664 rx=81.635 Gb/s
+vmstat delta (pswpin pswpout thp_swpin thp_swpin_fallback thp_swpout thp_swpout_fallback): 74027468 57038774 110738 33639 111240 0
+estimated swap traffic (pswpin+pswpout)*4KiB: 536847327232 B (137.528 Gb/s avg)
+
+Cgroup memory.current AFTER run:
+3311403008
+Cgroup memory.events AFTER run:
+low 0
+high 0
+max 5588822
+oom 0
+oom_kill 0
+Hermit stats AFTER run:
+106444 0 0
+#(On-demand Swapin): 106444
+#(Prefetch Swapin) : 0
+#(Hiton Swap Cache): 0
+Prefetch Precentage: 0.00
+Prefetch Accuracy  : 0.00

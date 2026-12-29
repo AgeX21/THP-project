@@ -1,0 +1,55 @@
+============================================================
+Run: 2 | THP: never | Percent: 90% | Limit: 4638564680 bytes
+Date: Thu Dec 24 12:30:35 CET 2026
+============================================================
+  [Reclaim] 4. Setting memory.max = 4638564680 bytes and memory.high = max...
+Reclaim: 0.009 s | RDMA (link) tx=0 B rx=0 B peak tx=NaN Gb/s | est swap 0 B
+Resetting Hermit stats...
+Cgroup events BEFORE run:
+low 0
+high 0
+max 0
+oom 0
+oom_kill 0
+Trial Time:          8.53256
+Trial Time:          7.58235
+Trial Time:          7.41303
+Trial Time:          7.14568
+Trial Time:          7.25179
+Trial Time:          7.09740
+Trial Time:          7.12723
+Trial Time:          7.22149
+Trial Time:          7.10592
+Trial Time:          7.09038
+Trial Time:          7.20622
+Trial Time:          7.08947
+Trial Time:          7.13464
+Trial Time:          7.13860
+Trial Time:          7.07209
+Trial Time:          7.10734
+Average Time:        7.26976
+Waiting for input
+THP vmstat delta (thp_fault_alloc thp_fault_fallback thp_collapse_alloc thp_collapse_alloc_failed thp_split_pmd thp_split_page thp_deferred_split_page thp_swpin_clean): 0 0 0 0 0 0 0 0
+khugepaged: pages_collapsed +0, full_scans +0
+cgroup anon/anon_thp/swap bytes: start 4563742720 0 0 -> end 4232679424 0 0 | anon_thp min/max/mean 0/0/0
+TLB shootdown IPIs (/proc/interrupts): total=31943966 per-cpu=[ 3992661 3996719 3994548 3992160 3991893 3991630 3992132 3992219 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 ]
+perf: tlb_flush=37189916 dtlb_walks=67337023259 (load=67052240154 store=284783105 4k=67310788708 2m=16696621)
+RDMA (link): tx=9260332416 B rx=98354030784 B | avg tx=0.636 rx=6.753 Gb/s | peak tx=4.820 rx=9.250 Gb/s
+vmstat delta (pswpin pswpout thp_swpin thp_swpin_fallback thp_swpout thp_swpout_fallback): 23835545 2008439 0 0 0 0
+estimated swap traffic (pswpin+pswpout)*4KiB: 105856958464 B (7.268 Gb/s avg)
+
+Cgroup memory.current AFTER run:
+4242726912
+Cgroup memory.events AFTER run:
+low 0
+high 0
+max 98
+oom 0
+oom_kill 0
+Hermit stats AFTER run:
+23835545 0 0
+#(On-demand Swapin): 23835545
+#(Prefetch Swapin) : 0
+#(Hiton Swap Cache): 0
+Prefetch Precentage: 0.00
+Prefetch Accuracy  : 0.00

@@ -1,0 +1,704 @@
+Threads: 48 on CPUs 0-47 | helper CPUs: 48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95
+CPU vendor: GenuineIntel | perf events: tlb:tlb_flush,cpu/event=0x12,umask=0xe,name=dtlb_load_walks/,cpu/event=0x13,umask=0xe,name=dtlb_store_walks/,cpu/event=0x12,umask=0x2,name=dtlb_load_walks_4k/,cpu/event=0x13,umask=0x2,name=dtlb_store_walks_4k/,cpu/event=0x12,umask=0x4,name=dtlb_load_walks_2m/,cpu/event=0x13,umask=0x4,name=dtlb_store_walks_2m/
+RDMA link counters: /sys/class/infiniband/mlx5_1/ports/1 (netdev to 192.168.100.5: ibs5)
+Configured THP mode: [always] madvise never
+date:                Fri Dec 25 04:17:59 CET 2026
+kernel:              5.14.0-rc5-hermit #1 SMP Tue Dec 22 20:55:06 CET 2026
+rswap_client:        loaded
+swap:                /dev/hermitrdma(partition, used 33536 kB) 
+backend:             RDMA_BLK
+thp_swapin:          Y
+speculative_lock:    N
+keep_swap:           N
+thp_enabled:         [always] madvise never
+thp_defrag:          madvise
+khugepaged_defrag:   0
+khugepaged:          sleep_ms=604800000 pages=4096 max_ptes_swap=0 collapsed=3619
+smt:                 off
+governor:            performance(x96) 
+cgroup:              /sys/fs/cgroup/hermit cpus=0-47 mems=0 max=515395584 high=max
+vmstat:              pswpin=122058986670 pswpout=6438212947 thp_swpout=12094311 thp_swpout_fallback=0 thp_swpin=208167167 thp_swpin_fallback=15486269 
+tainted:             28672
+cpu_vendor:          GenuineIntel (Intel(R) Xeon(R) Platinum 8468)
+perf_events:         tlb:tlb_flush,cpu/event=0x12,umask=0xe,name=dtlb_load_walks/,cpu/event=0x13,umask=0xe,name=dtlb_store_walks/,cpu/event=0x12,umask=0x2,name=dtlb_load_walks_4k/,cpu/event=0x13,umask=0x2,name=dtlb_store_walks_4k/,cpu/event=0x12,umask=0x4,name=dtlb_load_walks_2m/,cpu/event=0x13,umask=0x4,name=dtlb_store_walks_2m/
+rdma_counters:       /sys/class/infiniband/mlx5_1/ports/1
+threads:             48 on CPUs 0-47 (helper CPUs: 48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95)
+config:              thp-swapin (THP_SWAPIN=1 KEEP_SWAP=0 KHUGEPAGED=0)
+workload:            scale=25 trials=16 limits=100 90 80 70 60 50 40 30 20 10 reclaim=1
+khugepaged:          scan_sleep_millisecs=604800000 pages_to_scan=4096 max_ptes_swap=0 max_ptes_none=511 defrag=0 
+keep_swap:           N
+======================================================================
+STARTING BFS & BUILDING GRAPH
+======================================================================
+Command: OMP_NUM_THREADS=48 taskset -c 0-47 /home/wrobert/THP-project/benchmark/gapbs/suite/bfs -u 25 -n 16 -R 10
+Building graph... waiting for initial prompt...
+Generate Time:       0.12508
+Build Time:          3.75760
+Graph has 33554432 nodes and 536870662 undirected edges for degree: 15
+Waiting for input
+Graph construction complete. BFS is paused.
+======================================================================
+RUN 1 / 10 (100% RAM = 5153960756 bytes)
+======================================================================
+============================================================
+Run: 1 | THP: always | Percent: 100% | Limit: 5153960756 bytes
+Date: Fri Dec 25 04:18:04 CET 2026
+============================================================
+  [Reclaim] 2. Triggering deterministic swap-out (memory.high = 0)...
+  [Reclaim] WARNING: Swap-out poll timed out (15s). Anon remaining: 4096 bytes.
+  [Reclaim] 3. Evicting clean physical frames from SwapCached...
+  [Reclaim] 4. Setting memory.max = 5153960756 bytes and memory.high = max...
+Reclaim: 15.712 s | RDMA (link) tx=4591162536 B rx=766140 B peak tx=35.590 Gb/s | est swap 4564258816 B
+Resetting Hermit stats...
+Cgroup events BEFORE run:
+low 0
+high 60059
+max 26707400
+oom 0
+oom_kill 0
+Sending newline to trigger BFS execution...
+Trial Time:          0.41338
+Trial Time:          0.05689
+Trial Time:          0.05776
+Trial Time:          0.05686
+Trial Time:          0.05891
+Trial Time:          0.05764
+Trial Time:          0.05777
+Trial Time:          0.05836
+Trial Time:          0.05576
+Trial Time:          0.05786
+Trial Time:          0.05710
+Trial Time:          0.06022
+Trial Time:          0.05847
+Trial Time:          0.05781
+Trial Time:          0.05703
+Trial Time:          0.05681
+Average Time:        0.07991
+Waiting for input
+THP vmstat delta (thp_fault_alloc thp_fault_fallback thp_collapse_alloc thp_collapse_alloc_failed thp_split_pmd thp_split_page thp_deferred_split_page thp_swpin_clean): 1692 0 0 0 0 0 0 0
+khugepaged: pages_collapsed +0, full_scans +0
+cgroup anon/anon_thp/swap bytes: start 4096 0 0 -> end 4567363584 4559208448 0 | anon_thp min/max/mean 0/4789895168/2444754944
+WARNING: dtlb_load_walks ran 66.46% of the time (multiplexed)
+WARNING: dtlb_store_walks ran 66.65% of the time (multiplexed)
+TLB shootdown IPIs (/proc/interrupts): total=87160 per-cpu=[ 942 1665 1673 1483 1693 1945 1913 1756 1940 1785 1855 1927 2052 1922 1921 2039 1927 1819 1646 1685 1731 1740 1753 1917 1788 1923 1736 1586 2086 2104 1961 1920 1773 1714 2011 1948 1749 1916 1720 2048 1702 1585 1746 1836 1792 1987 1876 1924 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ]
+perf: tlb_flush=104619 dtlb_walks=18284145 (load=17005882 store=1278263 4k=3434086 2m=14094960)
+RDMA (link): tx=417240 B rx=4894535812 B | avg tx=0.002 rx=29.199 Gb/s | peak tx=0.003 rx=38.021 Gb/s
+vmstat delta (pswpin pswpout thp_swpin thp_swpin_fallback thp_swpout thp_swpout_fallback): 1187975 0 2174 144 0 0
+estimated swap traffic (pswpin+pswpout)*4KiB: 4865945600 B (29.028 Gb/s avg)
+
+Cgroup memory.current AFTER run:
+4581814272
+Cgroup memory.events AFTER run:
+low 0
+high 60059
+max 26707400
+oom 0
+oom_kill 0
+Hermit stats AFTER run:
+1159 0 0
+#(On-demand Swapin): 1159
+#(Prefetch Swapin) : 0
+#(Hiton Swap Cache): 0
+Prefetch Precentage: 0.00
+Prefetch Accuracy  : 0.00
+Completed Run 1 (100%). Recorded 16 trials.
+======================================================================
+RUN 2 / 10 (90% RAM = 4638564680 bytes)
+======================================================================
+============================================================
+Run: 2 | THP: always | Percent: 90% | Limit: 4638564680 bytes
+Date: Fri Dec 25 04:18:24 CET 2026
+============================================================
+  [Reclaim] 2. Triggering deterministic swap-out (memory.high = 0)...
+  [Reclaim] WARNING: Swap-out poll timed out (15s). Anon remaining: 16384 bytes.
+  [Reclaim] 3. Evicting clean physical frames from SwapCached...
+  [Reclaim] 4. Setting memory.max = 4638564680 bytes and memory.high = max...
+Reclaim: 15.923 s | RDMA (link) tx=4589963096 B rx=758020 B peak tx=35.533 Gb/s | est swap 4563070976 B
+Resetting Hermit stats...
+Cgroup events BEFORE run:
+low 0
+high 60059
+max 26707400
+oom 0
+oom_kill 0
+Sending newline to trigger BFS execution...
+Trial Time:          4.14497
+Trial Time:          1.16433
+Trial Time:          0.71921
+Trial Time:          0.98406
+Trial Time:          0.73625
+Trial Time:          0.70284
+Trial Time:          0.95143
+Trial Time:          0.71592
+Trial Time:          0.85866
+Trial Time:          0.75127
+Trial Time:          0.90081
+Trial Time:          0.76845
+Trial Time:          1.03217
+Trial Time:          0.62956
+Trial Time:          0.95461
+Trial Time:          0.61790
+Average Time:        1.03953
+Waiting for input
+THP vmstat delta (thp_fault_alloc thp_fault_fallback thp_collapse_alloc thp_collapse_alloc_failed thp_split_pmd thp_split_page thp_deferred_split_page thp_swpin_clean): 1226 758 0 0 19101 0 0 0
+khugepaged: pages_collapsed +0, full_scans +0
+cgroup anon/anon_thp/swap bytes: start 16384 0 0 -> end 4271620096 3990880256 0 | anon_thp min/max/mean 0/4584374272/4131697845
+WARNING: dtlb_load_walks ran 66.67% of the time (multiplexed)
+WARNING: dtlb_store_walks ran 66.68% of the time (multiplexed)
+TLB shootdown IPIs (/proc/interrupts): total=17929968 per-cpu=[ 375606 392767 386343 386812 386300 353257 361776 379927 386169 376832 388191 321963 367997 391745 363155 362709 365292 370786 383136 384652 367821 386359 355772 380852 379183 357301 366608 378563 395357 362492 377529 380470 384334 348559 377971 390257 379999 384187 393254 366953 368320 374981 361808 369666 362072 369032 355693 369160 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ]
+perf: tlb_flush=19140290 dtlb_walks=303241099 (load=274007101 store=29233998 4k=138893210 2m=176746065)
+RDMA (link): tx=41599490496 B rx=222621565368 B | avg tx=19.927 rx=106.640 Gb/s | peak tx=54.462 rx=136.899 Gb/s
+vmstat delta (pswpin pswpout thp_swpin thp_swpin_fallback thp_swpout thp_swpout_fallback): 54028648 10077692 20869 81874 19101 0
+estimated swap traffic (pswpin+pswpout)*4KiB: 262579568640 B (125.781 Gb/s avg)
+
+Cgroup memory.current AFTER run:
+4287807488
+Cgroup memory.events AFTER run:
+low 0
+high 60059
+max 26714113
+oom 0
+oom_kill 0
+Hermit stats AFTER run:
+1424232 0 0
+#(On-demand Swapin): 1424232
+#(Prefetch Swapin) : 0
+#(Hiton Swap Cache): 0
+Prefetch Precentage: 0.00
+Prefetch Accuracy  : 0.00
+Completed Run 2 (90%). Recorded 16 trials.
+======================================================================
+RUN 3 / 10 (80% RAM = 4123168604 bytes)
+======================================================================
+============================================================
+Run: 3 | THP: always | Percent: 80% | Limit: 4123168604 bytes
+Date: Fri Dec 25 04:18:59 CET 2026
+============================================================
+  [Reclaim] 2. Triggering deterministic swap-out (memory.high = 0)...
+  [Reclaim] WARNING: Swap-out poll timed out (15s). Anon remaining: 1384448 bytes.
+  [Reclaim] 3. Evicting clean physical frames from SwapCached...
+  [Reclaim] 4. Setting memory.max = 4123168604 bytes and memory.high = max...
+Reclaim: 16.426 s | RDMA (link) tx=4017153672 B rx=658688 B peak tx=31.079 Gb/s | est swap 3993620480 B
+Resetting Hermit stats...
+Cgroup events BEFORE run:
+low 0
+high 60059
+max 26714113
+oom 0
+oom_kill 0
+Sending newline to trigger BFS execution...
+Trial Time:          13.57784
+Trial Time:          9.70370
+Trial Time:          2.00388
+Trial Time:          2.07267
+Trial Time:          1.28296
+Trial Time:          1.60908
+Trial Time:          1.32773
+Trial Time:          1.47923
+Trial Time:          1.13205
+Trial Time:          1.31951
+Trial Time:          1.36245
+Trial Time:          1.44068
+Trial Time:          1.73645
+Trial Time:          1.36751
+Trial Time:          1.32168
+Trial Time:          1.36726
+Average Time:        2.75654
+Waiting for input
+THP vmstat delta (thp_fault_alloc thp_fault_fallback thp_collapse_alloc thp_collapse_alloc_failed thp_split_pmd thp_split_page thp_deferred_split_page thp_swpin_clean): 1161 684 0 0 87893 0 0 0
+khugepaged: pages_collapsed +0, full_scans +0
+cgroup anon/anon_thp/swap bytes: start 1384448 0 0 -> end 3815071744 3131047936 0 | anon_thp min/max/mean 0/4070572032/3743130345
+WARNING: dtlb_load_walks ran 66.67% of the time (multiplexed)
+WARNING: dtlb_store_walks ran 66.67% of the time (multiplexed)
+TLB shootdown IPIs (/proc/interrupts): total=36549471 per-cpu=[ 796809 740974 784148 795649 740832 787732 753202 739491 771604 787427 738901 761356 769164 740481 745943 749419 771917 742180 744006 747345 751377 769843 770776 724557 801899 745193 711747 747021 775762 773299 783485 783393 755261 754135 772196 764985 780928 775851 735374 768938 783274 775185 757385 757393 782060 725577 747345 766651 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 ]
+perf: tlb_flush=39513710 dtlb_walks=486899207 (load=429792747 store=57106460 4k=234307056 2m=243772059)
+RDMA (link): tx=187247785272 B rx=474271635752 B | avg tx=33.911 rx=85.893 Gb/s | peak tx=64.982 rx=136.887 Gb/s
+vmstat delta (pswpin pswpout thp_swpin thp_swpin_fallback thp_swpout thp_swpout_fallback): 115097733 45382626 89304 124489 87893 0
+estimated swap traffic (pswpin+pswpout)*4KiB: 657327550464 B (119.045 Gb/s avg)
+
+Cgroup memory.current AFTER run:
+3831050240
+Cgroup memory.events AFTER run:
+low 0
+high 60059
+max 26753410
+oom 0
+oom_kill 0
+Hermit stats AFTER run:
+5635717 0 0
+#(On-demand Swapin): 5635717
+#(Prefetch Swapin) : 0
+#(Hiton Swap Cache): 0
+Prefetch Precentage: 0.00
+Prefetch Accuracy  : 0.00
+Completed Run 3 (80%). Recorded 16 trials.
+======================================================================
+RUN 4 / 10 (70% RAM = 3607772529 bytes)
+======================================================================
+============================================================
+Run: 4 | THP: always | Percent: 70% | Limit: 3607772529 bytes
+Date: Fri Dec 25 04:20:03 CET 2026
+============================================================
+  [Reclaim] 2. Triggering deterministic swap-out (memory.high = 0)...
+  [Reclaim] WARNING: Swap-out poll timed out (15s). Anon remaining: 1232896 bytes.
+  [Reclaim] 3. Evicting clean physical frames from SwapCached...
+  [Reclaim] 4. Setting memory.max = 3607772529 bytes and memory.high = max...
+Reclaim: 15.861 s | RDMA (link) tx=3153150984 B rx=527552 B peak tx=24.427 Gb/s | est swap 3134672896 B
+Resetting Hermit stats...
+Cgroup events BEFORE run:
+low 0
+high 60059
+max 26753410
+oom 0
+oom_kill 0
+Sending newline to trigger BFS execution...
+Trial Time:          19.13467
+Trial Time:          7.42405
+Trial Time:          2.56328
+Trial Time:          1.66102
+Trial Time:          2.43499
+Trial Time:          2.28191
+Trial Time:          2.32822
+Trial Time:          1.75823
+Trial Time:          1.50312
+Trial Time:          1.97574
+Trial Time:          1.95483
+Trial Time:          2.05516
+Trial Time:          1.58479
+Trial Time:          1.78211
+Trial Time:          1.76840
+Trial Time:          1.97672
+Average Time:        3.38670
+Waiting for input
+THP vmstat delta (thp_fault_alloc thp_fault_fallback thp_collapse_alloc thp_collapse_alloc_failed thp_split_pmd thp_split_page thp_deferred_split_page thp_swpin_clean): 1155 654 0 0 92865 0 0 0
+khugepaged: pages_collapsed +0, full_scans +0
+cgroup anon/anon_thp/swap bytes: start 1232896 0 0 -> end 3332259840 2464153600 0 | anon_thp min/max/mean 0/3558866944/3147747480
+WARNING: dtlb_load_walks ran 66.67% of the time (multiplexed)
+WARNING: dtlb_store_walks ran 66.67% of the time (multiplexed)
+TLB shootdown IPIs (/proc/interrupts): total=48600877 per-cpu=[ 1012885 1013140 997138 1011644 1047647 1005961 1052496 1023592 995178 1049522 1031758 1042255 962060 986431 998197 963880 977690 957818 945653 1021853 1004710 1001552 1031269 992071 1044558 1003008 974472 1022465 995324 1072953 1021020 1012575 1058207 1028805 998479 1008009 1047080 1000199 997921 1015757 1007906 1021940 983118 1030137 1011766 1042088 1044177 1032513 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ]
+perf: tlb_flush=52207519 dtlb_walks=628223388 (load=545653755 store=82569633 4k=319076667 2m=306378775)
+RDMA (link): tx=197978601096 B rx=542014896840 B | avg tx=29.193 rx=79.923 Gb/s | peak tx=64.381 rx=157.085 Gb/s
+vmstat delta (pswpin pswpout thp_swpin thp_swpin_fallback thp_swpout thp_swpout_fallback): 131535272 47942881 93967 143226 92865 0
+estimated swap traffic (pswpin+pswpout)*4KiB: 735142514688 B (108.400 Gb/s avg)
+
+Cgroup memory.current AFTER run:
+3346292736
+Cgroup memory.events AFTER run:
+low 0
+high 60059
+max 26812812
+oom 0
+oom_kill 0
+Hermit stats AFTER run:
+10092456 0 0
+#(On-demand Swapin): 10092456
+#(Prefetch Swapin) : 0
+#(Hiton Swap Cache): 0
+Prefetch Precentage: 0.00
+Prefetch Accuracy  : 0.00
+Completed Run 4 (70%). Recorded 16 trials.
+======================================================================
+RUN 5 / 10 (60% RAM = 3092376453 bytes)
+======================================================================
+============================================================
+Run: 5 | THP: always | Percent: 60% | Limit: 3092376453 bytes
+Date: Fri Dec 25 04:21:16 CET 2026
+============================================================
+  [Reclaim] 2. Triggering deterministic swap-out (memory.high = 0)...
+  [Reclaim] WARNING: Swap-out poll timed out (15s). Anon remaining: 1265664 bytes.
+  [Reclaim] 3. Evicting clean physical frames from SwapCached...
+  [Reclaim] 4. Setting memory.max = 3092376453 bytes and memory.high = max...
+Reclaim: 15.914 s | RDMA (link) tx=2479570000 B rx=402028 B peak tx=19.196 Gb/s | est swap 2465046528 B
+Resetting Hermit stats...
+Cgroup events BEFORE run:
+low 0
+high 60059
+max 26812812
+oom 0
+oom_kill 0
+Sending newline to trigger BFS execution...
+Trial Time:          22.37829
+Trial Time:          5.35150
+Trial Time:          2.61137
+Trial Time:          2.50153
+Trial Time:          2.12206
+Trial Time:          2.40500
+Trial Time:          2.81328
+Trial Time:          2.12789
+Trial Time:          2.59510
+Trial Time:          2.57022
+Trial Time:          3.27529
+Trial Time:          1.99005
+Trial Time:          2.29277
+Trial Time:          1.97052
+Trial Time:          2.35573
+Trial Time:          2.04356
+Average Time:        3.83776
+Waiting for input
+THP vmstat delta (thp_fault_alloc thp_fault_fallback thp_collapse_alloc thp_collapse_alloc_failed thp_split_pmd thp_split_page thp_deferred_split_page thp_swpin_clean): 1166 606 0 0 88525 0 0 0
+khugepaged: pages_collapsed +0, full_scans +0
+cgroup anon/anon_thp/swap bytes: start 1265664 0 0 -> end 2799652864 1788870656 0 | anon_thp min/max/mean 0/3045064704/2596256986
+WARNING: dtlb_load_walks ran 66.66% of the time (multiplexed)
+WARNING: dtlb_store_walks ran 66.67% of the time (multiplexed)
+TLB shootdown IPIs (/proc/interrupts): total=60427033 per-cpu=[ 1290296 1297370 1287877 1286820 1276549 1317944 1294307 1265491 1279634 1263409 1277922 1283179 1222889 1188065 1245729 1240868 1252691 1211909 1239117 1189178 1249002 1265596 1224512 1223283 1228604 1282456 1270110 1257300 1241302 1252682 1269715 1258986 1233159 1245438 1292093 1277375 1252846 1246166 1231378 1271095 1276806 1302821 1249465 1268643 1254316 1250437 1276937 1263266 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ]
+perf: tlb_flush=64488395 dtlb_walks=738473717 (load=632730631 store=105743086 4k=395932866 2m=351906056)
+RDMA (link): tx=188984944984 B rx=584705812784 B | avg tx=24.594 rx=76.094 Gb/s | peak tx=62.672 rx=152.309 Gb/s
+vmstat delta (pswpin pswpout thp_swpin thp_swpin_fallback thp_swpout thp_swpout_fallback): 141893203 45717208 89279 159620 88525 0
+estimated swap traffic (pswpin+pswpout)*4KiB: 768452243456 B (100.006 Gb/s avg)
+
+Cgroup memory.current AFTER run:
+2813865984
+Cgroup memory.events AFTER run:
+low 0
+high 60059
+max 26883936
+oom 0
+oom_kill 0
+Hermit stats AFTER run:
+14456915 0 0
+#(On-demand Swapin): 14456915
+#(Prefetch Swapin) : 0
+#(Hiton Swap Cache): 0
+Prefetch Precentage: 0.00
+Prefetch Accuracy  : 0.00
+Completed Run 5 (60%). Recorded 16 trials.
+======================================================================
+RUN 6 / 10 (50% RAM = 2576980378 bytes)
+======================================================================
+============================================================
+Run: 6 | THP: always | Percent: 50% | Limit: 2576980378 bytes
+Date: Fri Dec 25 04:22:36 CET 2026
+============================================================
+  [Reclaim] 2. Triggering deterministic swap-out (memory.high = 0)...
+  [Reclaim] WARNING: Swap-out poll timed out (15s). Anon remaining: 778240 bytes.
+  [Reclaim] 3. Evicting clean physical frames from SwapCached...
+  [Reclaim] 4. Setting memory.max = 2576980378 bytes and memory.high = max...
+Reclaim: 16.676 s | RDMA (link) tx=1799891976 B rx=291008 B peak tx=13.935 Gb/s | est swap 1789349888 B
+Resetting Hermit stats...
+Cgroup events BEFORE run:
+low 0
+high 60059
+max 26883936
+oom 0
+oom_kill 0
+Sending newline to trigger BFS execution...
+Trial Time:          22.97453
+Trial Time:          11.30926
+Trial Time:          4.18813
+Trial Time:          2.83782
+Trial Time:          3.29756
+Trial Time:          2.74485
+Trial Time:          2.77245
+Trial Time:          2.74293
+Trial Time:          2.46266
+Trial Time:          2.50568
+Trial Time:          2.19617
+Trial Time:          2.56578
+Trial Time:          2.42391
+Trial Time:          2.85936
+Trial Time:          2.50877
+Trial Time:          2.54125
+Average Time:        4.55819
+Waiting for input
+THP vmstat delta (thp_fault_alloc thp_fault_fallback thp_collapse_alloc thp_collapse_alloc_failed thp_split_pmd thp_split_page thp_deferred_split_page thp_swpin_clean): 1163 577 0 0 97843 0 0 0
+khugepaged: pages_collapsed +0, full_scans +0
+cgroup anon/anon_thp/swap bytes: start 778240 0 0 -> end 2278887424 1352663040 0 | anon_thp min/max/mean 0/2520776704/2092986622
+WARNING: dtlb_load_walks ran 66.66% of the time (multiplexed)
+WARNING: dtlb_store_walks ran 66.67% of the time (multiplexed)
+TLB shootdown IPIs (/proc/interrupts): total=67004464 per-cpu=[ 1425366 1438705 1407485 1391016 1442545 1427407 1425725 1410297 1422967 1405661 1401622 1435474 1361404 1367911 1361855 1354628 1389222 1361023 1383223 1359755 1392286 1398882 1382260 1384536 1372647 1420350 1396804 1433585 1416114 1405284 1385941 1405632 1401778 1384890 1427406 1394088 1366781 1376680 1365398 1393071 1421456 1400457 1379614 1362359 1420840 1384316 1398748 1358969 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 ]
+perf: tlb_flush=71477768 dtlb_walks=843975253 (load=717765533 store=126209720 4k=490495027 2m=355281715)
+RDMA (link): tx=208782397112 B rx=643826218556 B | avg tx=22.880 rx=70.556 Gb/s | peak tx=61.722 rx=147.396 Gb/s
+vmstat delta (pswpin pswpout thp_swpin thp_swpin_fallback thp_swpout thp_swpout_fallback): 156238370 50486393 98384 171478 97843 0
+estimated swap traffic (pswpin+pswpout)*4KiB: 846744629248 B (92.793 Gb/s avg)
+
+Cgroup memory.current AFTER run:
+2292875264
+Cgroup memory.events AFTER run:
+low 0
+high 60059
+max 26970516
+oom 0
+oom_kill 0
+Hermit stats AFTER run:
+18069026 0 0
+#(On-demand Swapin): 18069026
+#(Prefetch Swapin) : 0
+#(Hiton Swap Cache): 0
+Prefetch Precentage: 0.00
+Prefetch Accuracy  : 0.00
+Completed Run 6 (50%). Recorded 16 trials.
+======================================================================
+RUN 7 / 10 (40% RAM = 2061584302 bytes)
+======================================================================
+============================================================
+Run: 7 | THP: always | Percent: 40% | Limit: 2061584302 bytes
+Date: Fri Dec 25 04:24:09 CET 2026
+============================================================
+  [Reclaim] 2. Triggering deterministic swap-out (memory.high = 0)...
+  [Reclaim] WARNING: Swap-out poll timed out (15s). Anon remaining: 712704 bytes.
+  [Reclaim] 3. Evicting clean physical frames from SwapCached...
+  [Reclaim] 4. Setting memory.max = 2061584302 bytes and memory.high = max...
+Reclaim: 15.989 s | RDMA (link) tx=1361412360 B rx=222560 B peak tx=10.533 Gb/s | est swap 1353437184 B
+Resetting Hermit stats...
+Cgroup events BEFORE run:
+low 0
+high 60059
+max 26970516
+oom 0
+oom_kill 0
+Sending newline to trigger BFS execution...
+Trial Time:          20.24196
+Trial Time:          14.16654
+Trial Time:          8.01800
+Trial Time:          4.70477
+Trial Time:          2.64011
+Trial Time:          3.83590
+Trial Time:          2.66522
+Trial Time:          2.93608
+Trial Time:          2.85148
+Trial Time:          3.02166
+Trial Time:          3.14130
+Trial Time:          3.11161
+Trial Time:          3.16795
+Trial Time:          3.13178
+Trial Time:          2.96251
+Trial Time:          2.73016
+Average Time:        5.20794
+Waiting for input
+THP vmstat delta (thp_fault_alloc thp_fault_fallback thp_collapse_alloc thp_collapse_alloc_failed thp_split_pmd thp_split_page thp_deferred_split_page thp_swpin_clean): 1171 567 0 0 98797 0 0 0
+khugepaged: pages_collapsed +0, full_scans +0
+cgroup anon/anon_thp/swap bytes: start 712704 0 0 -> end 1773740032 771751936 0 | anon_thp min/max/mean 0/2009071616/1607969053
+WARNING: dtlb_load_walks ran 66.66% of the time (multiplexed)
+WARNING: dtlb_store_walks ran 66.66% of the time (multiplexed)
+TLB shootdown IPIs (/proc/interrupts): total=74648199 per-cpu=[ 1560777 1582805 1571440 1589113 1571675 1587348 1580874 1544660 1549741 1569693 1564718 1568098 1532032 1496613 1511444 1526338 1527953 1530625 1553101 1524059 1548826 1573572 1559053 1532077 1553830 1572164 1556860 1554749 1554617 1557470 1564358 1560711 1559329 1572257 1594801 1559431 1534792 1530617 1519463 1570377 1565053 1581098 1539706 1553199 1555417 1559384 1568663 1553217 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ]
+perf: tlb_flush=79505399 dtlb_walks=971895206 (load=817997133 store=153898073 4k=583620429 2m=395927394)
+RDMA (link): tx=211063748280 B rx=653659187644 B | avg tx=20.248 rx=62.707 Gb/s | peak tx=56.315 rx=133.020 Gb/s
+vmstat delta (pswpin pswpout thp_swpin thp_swpin_fallback thp_swpout thp_swpout_fallback): 158620165 50993382 99046 166046 98797 0
+estimated swap traffic (pswpin+pswpout)*4KiB: 858577088512 B (82.366 Gb/s avg)
+
+Cgroup memory.current AFTER run:
+1788682240
+Cgroup memory.events AFTER run:
+low 0
+high 60059
+max 27067201
+oom 0
+oom_kill 0
+Hermit stats AFTER run:
+22893061 0 0
+#(On-demand Swapin): 22893061
+#(Prefetch Swapin) : 0
+#(Hiton Swap Cache): 0
+Prefetch Precentage: 0.00
+Prefetch Accuracy  : 0.00
+Completed Run 7 (40%). Recorded 16 trials.
+======================================================================
+RUN 8 / 10 (30% RAM = 1546188226 bytes)
+======================================================================
+============================================================
+Run: 8 | THP: always | Percent: 30% | Limit: 1546188226 bytes
+Date: Fri Dec 25 04:25:51 CET 2026
+============================================================
+  [Reclaim] 2. Triggering deterministic swap-out (memory.high = 0)...
+  [Reclaim] WARNING: Swap-out poll timed out (15s). Anon remaining: 466944 bytes.
+  [Reclaim] 3. Evicting clean physical frames from SwapCached...
+  [Reclaim] 4. Setting memory.max = 1546188226 bytes and memory.high = max...
+Reclaim: 15.711 s | RDMA (link) tx=776766140 B rx=128512 B peak tx=6.010 Gb/s | est swap 772214784 B
+Resetting Hermit stats...
+Cgroup events BEFORE run:
+low 0
+high 60059
+max 27067201
+oom 0
+oom_kill 0
+Sending newline to trigger BFS execution...
+Trial Time:          26.79152
+Trial Time:          10.80555
+Trial Time:          6.85120
+Trial Time:          5.72997
+Trial Time:          3.49132
+Trial Time:          2.98746
+Trial Time:          3.58805
+Trial Time:          2.93963
+Trial Time:          3.21240
+Trial Time:          3.19461
+Trial Time:          3.01856
+Trial Time:          3.47110
+Trial Time:          3.66786
+Trial Time:          3.13286
+Trial Time:          3.44357
+Trial Time:          3.64151
+Average Time:        5.62295
+Waiting for input
+THP vmstat delta (thp_fault_alloc thp_fault_fallback thp_collapse_alloc thp_collapse_alloc_failed thp_split_pmd thp_split_page thp_deferred_split_page thp_swpin_clean): 1162 586 0 0 78861 0 0 0
+khugepaged: pages_collapsed +0, full_scans +0
+cgroup anon/anon_thp/swap bytes: start 466944 0 0 -> end 1265033216 559939584 0 | anon_thp min/max/mean 0/1497366528/1137704960
+WARNING: dtlb_load_walks ran 66.67% of the time (multiplexed)
+WARNING: dtlb_store_walks ran 66.67% of the time (multiplexed)
+TLB shootdown IPIs (/proc/interrupts): total=86436875 per-cpu=[ 1818550 1844619 1826113 1811378 1858646 1832171 1831542 1787048 1824532 1806684 1816345 1822083 1730082 1735803 1755464 1745087 1765331 1786563 1774229 1755458 1774536 1805186 1790621 1797790 1810817 1812750 1806680 1798585 1810339 1795985 1806086 1810657 1788528 1815086 1836812 1825065 1762235 1758897 1768747 1793978 1813193 1806084 1820637 1802247 1832616 1806597 1838169 1820218 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 3 2 0 0 0 0 0 0 0 0 0 0 1 0 0 0 ]
+perf: tlb_flush=91573638 dtlb_walks=1132077637 (load=943535338 store=188542299 4k=682637369 2m=448259746)
+RDMA (link): tx=169385911712 B rx=586106377896 B | avg tx=15.051 rx=52.080 Gb/s | peak tx=52.911 rx=126.264 Gb/s
+vmstat delta (pswpin pswpout thp_swpin thp_swpin_fallback thp_swpout thp_swpout_fallback): 142220141 40826057 79026 143341 78860 0
+estimated swap traffic (pswpin+pswpout)*4KiB: 749757227008 B (66.621 Gb/s avg)
+
+Cgroup memory.current AFTER run:
+1279295488
+Cgroup memory.events AFTER run:
+low 0
+high 60059
+max 27180718
+oom 0
+oom_kill 0
+Hermit stats AFTER run:
+28368237 0 0
+#(On-demand Swapin): 28368237
+#(Prefetch Swapin) : 0
+#(Hiton Swap Cache): 0
+Prefetch Precentage: 0.00
+Prefetch Accuracy  : 0.00
+Completed Run 8 (30%). Recorded 16 trials.
+======================================================================
+RUN 9 / 10 (20% RAM = 1030792151 bytes)
+======================================================================
+============================================================
+Run: 9 | THP: always | Percent: 20% | Limit: 1030792151 bytes
+Date: Fri Dec 25 04:27:39 CET 2026
+============================================================
+  [Reclaim] 2. Triggering deterministic swap-out (memory.high = 0)...
+  [Reclaim] WARNING: Swap-out poll timed out (15s). Anon remaining: 479232 bytes.
+  [Reclaim] 3. Evicting clean physical frames from SwapCached...
+  [Reclaim] 4. Setting memory.max = 1030792151 bytes and memory.high = max...
+Reclaim: 16.218 s | RDMA (link) tx=563949536 B rx=95076 B peak tx=4.359 Gb/s | est swap 560644096 B
+Resetting Hermit stats...
+Cgroup events BEFORE run:
+low 0
+high 60059
+max 27180718
+oom 0
+oom_kill 0
+Sending newline to trigger BFS execution...
+Trial Time:          18.42194
+Trial Time:          10.94897
+Trial Time:          8.09244
+Trial Time:          4.70019
+Trial Time:          4.02794
+Trial Time:          3.58040
+Trial Time:          3.34270
+Trial Time:          3.16709
+Trial Time:          3.33134
+Trial Time:          2.51227
+Trial Time:          3.69239
+Trial Time:          3.52755
+Trial Time:          3.03780
+Trial Time:          3.34356
+Trial Time:          3.04335
+Trial Time:          3.34199
+Average Time:        5.13199
+Waiting for input
+THP vmstat delta (thp_fault_alloc thp_fault_fallback thp_collapse_alloc thp_collapse_alloc_failed thp_split_pmd thp_split_page thp_deferred_split_page thp_swpin_clean): 1194 536 0 0 74196 0 0 0
+khugepaged: pages_collapsed +0, full_scans +0
+cgroup anon/anon_thp/swap bytes: start 479232 0 0 -> end 763641856 255852544 0 | anon_thp min/max/mean 0/981467136/662907158
+WARNING: dtlb_load_walks ran 66.66% of the time (multiplexed)
+WARNING: dtlb_store_walks ran 66.66% of the time (multiplexed)
+TLB shootdown IPIs (/proc/interrupts): total=101198513 per-cpu=[ 2136011 2168172 2129428 2105877 2130205 2134700 2153361 2140307 2126607 2120271 2140127 2138746 2047794 2050645 2079137 2076649 2095843 2093813 2067039 2056920 2087139 2104504 2121765 2110067 2096829 2119654 2100524 2141802 2117117 2129804 2103002 2095376 2089439 2103105 2108982 2120914 2094960 2094705 2079911 2105874 2125218 2124302 2091604 2104913 2094758 2127706 2105756 2107128 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 2 0 0 0 0 ]
+perf: tlb_flush=106450637 dtlb_walks=1285336949 (load=1066940692 store=218396257 4k=796737942 2m=470475747)
+RDMA (link): tx=159865975832 B rx=521992227480 B | avg tx=15.563 rx=50.816 Gb/s | peak tx=59.652 rx=115.057 Gb/s
+vmstat delta (pswpin pswpout thp_swpin thp_swpin_fallback thp_swpout thp_swpout_fallback): 126654345 38471246 74173 108613 74196 0
+estimated swap traffic (pswpin+pswpout)*4KiB: 676354420736 B (65.843 Gb/s avg)
+
+Cgroup memory.current AFTER run:
+777736192
+Cgroup memory.events AFTER run:
+low 0
+high 60059
+max 27297702
+oom 0
+oom_kill 0
+Hermit stats AFTER run:
+33067913 0 0
+#(On-demand Swapin): 33067913
+#(Prefetch Swapin) : 0
+#(Hiton Swap Cache): 0
+Prefetch Precentage: 0.00
+Prefetch Accuracy  : 0.00
+Completed Run 9 (20%). Recorded 16 trials.
+======================================================================
+RUN 10 / 10 (10% RAM = 515396075 bytes)
+======================================================================
+============================================================
+Run: 10 | THP: always | Percent: 10% | Limit: 515396075 bytes
+Date: Fri Dec 25 04:29:21 CET 2026
+============================================================
+  [Reclaim] 2. Triggering deterministic swap-out (memory.high = 0)...
+  [Reclaim] WARNING: Swap-out poll timed out (15s). Anon remaining: 401408 bytes.
+  [Reclaim] 3. Evicting clean physical frames from SwapCached...
+  [Reclaim] 4. Setting memory.max = 515396075 bytes and memory.high = max...
+Reclaim: 15.890 s | RDMA (link) tx=257881776 B rx=45644 B peak tx=1.993 Gb/s | est swap 256368640 B
+Resetting Hermit stats...
+Cgroup events BEFORE run:
+low 0
+high 60059
+max 27297702
+oom 0
+oom_kill 0
+Sending newline to trigger BFS execution...
+Trial Time:          30.62404
+Trial Time:          12.43815
+Trial Time:          6.83880
+Trial Time:          5.22014
+Trial Time:          6.14832
+Trial Time:          3.37422
+Trial Time:          3.99213
+Trial Time:          3.31241
+Trial Time:          3.75429
+Trial Time:          3.51529
+Trial Time:          3.80271
+Trial Time:          4.40348
+Trial Time:          3.32108
+Trial Time:          3.97604
+Trial Time:          3.39309
+Trial Time:          4.32475
+Average Time:        6.40243
+THP vmstat delta (thp_fault_alloc thp_fault_fallback thp_collapse_alloc thp_collapse_alloc_failed thp_split_pmd thp_split_page thp_deferred_split_page thp_swpin_clean): 1177 550 0 0 47867 0 0 0
+khugepaged: pages_collapsed +0, full_scans +0
+cgroup anon/anon_thp/swap bytes: start 401408 0 0 -> end 0 0 0 | anon_thp min/max/mean 0/478150656/288296108
+WARNING: dtlb_load_walks ran 66.67% of the time (multiplexed)
+WARNING: dtlb_store_walks ran 66.67% of the time (multiplexed)
+TLB shootdown IPIs (/proc/interrupts): total=128553828 per-cpu=[ 2681115 2692437 2702764 2651746 2724671 2688821 2701161 2661655 2658328 2611914 2655942 2714150 2633635 2628513 2650261 2618752 2668773 2602930 2672516 2623339 2650188 2680229 2661937 2622739 2706525 2684869 2688858 2704522 2719532 2722164 2624332 2638217 2670192 2681667 2699214 2671013 2721890 2723466 2705157 2657890 2658277 2727466 2713947 2726302 2708439 2737554 2700337 2703480 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 0 0 0 0 0 ]
+perf: tlb_flush=134843885 dtlb_walks=1496123088 (load=1208629233 store=287493855 4k=994235588 2m=512196832)
+RDMA (link): tx=105411935224 B rx=395829709588 B | avg tx=8.213 rx=30.841 Gb/s | peak tx=49.847 rx=65.733 Gb/s
+vmstat delta (pswpin pswpout thp_swpin thp_swpin_fallback thp_swpout thp_swpout_fallback): 96024270 25160845 47743 55866 47862 0
+estimated swap traffic (pswpin+pswpout)*4KiB: 496374231040 B (38.675 Gb/s avg)
+
+Cgroup memory.current AFTER run:
+4288512
+Cgroup memory.events AFTER run:
+low 0
+high 60059
+max 27478167
+oom 0
+oom_kill 0
+Hermit stats AFTER run:
+42977998 0 0
+#(On-demand Swapin): 42977998
+#(Prefetch Swapin) : 0
+#(Hiton Swap Cache): 0
+Prefetch Precentage: 0.00
+Prefetch Accuracy  : 0.00
+Completed Run 10 (10%). Recorded 16 trials.
+======================================================================
+ALL EXPERIMENTS COMPLETE
+======================================================================
+Summary results (/home/wrobert/THP-project/benchmark/gapbs/results/campaign_dec24/thp-swapin/bfs/always_tlb_t48_20261225_041758/summary.csv):
+run_number  thp     percent  limit_bytes  elapsed_sec  exit_code  trial_1   trial_2   trial_3  trial_4  trial_5  trial_6  trial_7  trial_8  trial_9  trial_10  trial_11  trial_12  trial_13  trial_14  trial_15  trial_16  tlb_ipis   tlb_flush_events  dtlb_load_walks  dtlb_store_walks  cpu_vendor    dtlb_walks  dtlb_walks_4k  dtlb_walks_2m  rdma_source  rdma_tx_bytes  rdma_rx_bytes  rdma_avg_tx_gbps  rdma_avg_rx_gbps  rdma_peak_tx_gbps  rdma_peak_rx_gbps  pswpin     pswpout   thp_swpin  thp_swpin_fallback  thp_swpout  thp_swpout_fallback  est_swap_bytes  est_avg_gbps  reclaim_sec  reclaim_rdma_tx_bytes  reclaim_rdma_rx_bytes  reclaim_peak_tx_gbps  reclaim_est_swap_bytes  config      thp_swapin_flag  keep_swap_flag  khugepaged  thp_fault_alloc  thp_fault_fallback  thp_collapse_alloc  thp_collapse_alloc_failed  thp_split_pmd  thp_split_page  thp_deferred_split_page  thp_swpin_clean  khuge_pages_collapsed  khuge_full_scans  anon_start_bytes  anon_thp_start_bytes  swap_start_bytes  anon_end_bytes  anon_thp_end_bytes  swap_end_bytes  anon_thp_min_bytes  anon_thp_max_bytes  anon_thp_mean_bytes
+1           always  100%     5153960756   1.341032     0          0.41338   0.05689   0.05776  0.05686  0.05891  0.05764  0.05777  0.05836  0.05576  0.05786   0.05710   0.06022   0.05847   0.05781   0.05703   0.05681   87160      104619            17005882         1278263           GenuineIntel  18284145    3434086        14094960       link         417240         4894535812     0.002             29.199            0.003              38.021             1187975    0         2174       144                 0           0                    4865945600      29.028        15.712       4591162536             766140                 35.590                4564258816              thp-swapin  Y                N               0           1692             0                   0                   0                          0              0               0                        0                0                      0                 4096              0                     0                 4567363584      4559208448          0               0                   4789895168          2444754944
+2           always  90%      4638564680   16.700785    0          4.14497   1.16433   0.71921  0.98406  0.73625  0.70284  0.95143  0.71592  0.85866  0.75127   0.90081   0.76845   1.03217   0.62956   0.95461   0.61790   17929968   19140290          274007101        29233998          GenuineIntel  303241099   138893210      176746065      link         41599490496    222621565368   19.927            106.640           54.462             136.899            54028648   10077692  20869      81874               19101       0                    262579568640    125.781       15.923       4589963096             758020                 35.533                4563070976              thp-swapin  Y                N               0           1226             758                 0                   0                          19101          0               0                        0                0                      0                 16384             0                     0                 4271620096      3990880256          0               0                   4584374272          4131697845
+3           always  80%      4123168604   44.173336    0          13.57784  9.70370   2.00388  2.07267  1.28296  1.60908  1.32773  1.47923  1.13205  1.31951   1.36245   1.44068   1.73645   1.36751   1.32168   1.36726   36549471   39513710          429792747        57106460          GenuineIntel  486899207   234307056      243772059      link         187247785272   474271635752   33.911            85.893            64.982             136.887            115097733  45382626  89304      124489              87893       0                    657327550464    119.045       16.426       4017153672             658688                 31.079                3993620480              thp-swapin  Y                N               0           1161             684                 0                   0                          87893          0               0                        0                0                      0                 1384448           0                     0                 3815071744      3131047936          0               0                   4070572032          3743130345
+4           always  70%      3607772529   54.254015    0          19.13467  7.42405   2.56328  1.66102  2.43499  2.28191  2.32822  1.75823  1.50312  1.97574   1.95483   2.05516   1.58479   1.78211   1.76840   1.97672   48600877   52207519          545653755        82569633          GenuineIntel  628223388   319076667      306378775      link         197978601096   542014896840   29.193            79.923            64.381             157.085            131535272  47942881  93967      143226              92865       0                    735142514688    108.400       15.861       3153150984             527552                 24.427                3134672896              thp-swapin  Y                N               0           1155             654                 0                   0                          92865          0               0                        0                0                      0                 1232896           0                     0                 3332259840      2464153600          0               0                   3558866944          3147747480
+5           always  60%      3092376453   61.472286    0          22.37829  5.35150   2.61137  2.50153  2.12206  2.40500  2.81328  2.12789  2.59510  2.57022   3.27529   1.99005   2.29277   1.97052   2.35573   2.04356   60427033   64488395          632730631        105743086         GenuineIntel  738473717   395932866      351906056      link         188984944984   584705812784   24.594            76.094            62.672             152.309            141893203  45717208  89279      159620              88525       0                    768452243456    100.006       15.914       2479570000             402028                 19.196                2465046528              thp-swapin  Y                N               0           1166             606                 0                   0                          88525          0               0                        0                0                      0                 1265664           0                     0                 2799652864      1788870656          0               0                   3045064704          2596256986
+6           always  50%      2576980378   73.000790    0          22.97453  11.30926  4.18813  2.83782  3.29756  2.74485  2.77245  2.74293  2.46266  2.50568   2.19617   2.56578   2.42391   2.85936   2.50877   2.54125   67004464   71477768          717765533        126209720         GenuineIntel  843975253   490495027      355281715      link         208782397112   643826218556   22.880            70.556            61.722             147.396            156238370  50486393  98384      171478              97843       0                    846744629248    92.793        16.676       1799891976             291008                 13.935                1789349888              thp-swapin  Y                N               0           1163             577                 0                   0                          97843          0               0                        0                0                      0                 778240            0                     0                 2278887424      1352663040          0               0                   2520776704          2092986622
+7           always  40%      2061584302   83.391912    0          20.24196  14.16654  8.01800  4.70477  2.64011  3.83590  2.66522  2.93608  2.85148  3.02166   3.14130   3.11161   3.16795   3.13178   2.96251   2.73016   74648199   79505399          817997133        153898073         GenuineIntel  971895206   583620429      395927394      link         211063748280   653659187644   20.248            62.707            56.315             133.020            158620165  50993382  99046      166046              98797       0                    858577088512    82.366        15.989       1361412360             222560                 10.533                1353437184              thp-swapin  Y                N               0           1171             567                 0                   0                          98797          0               0                        0                0                      0                 712704            0                     0                 1773740032      771751936           0               0                   2009071616          1607969053
+8           always  30%      1546188226   90.032482    0          26.79152  10.80555  6.85120  5.72997  3.49132  2.98746  3.58805  2.93963  3.21240  3.19461   3.01856   3.47110   3.66786   3.13286   3.44357   3.64151   86436875   91573638          943535338        188542299         GenuineIntel  1132077637  682637369      448259746      link         169385911712   586106377896   15.051            52.080            52.911             126.264            142220141  40826057  79026      143341              78860       0                    749757227008    66.621        15.711       776766140              128512                 6.010                 772214784               thp-swapin  Y                N               0           1162             586                 0                   0                          78861          0               0                        0                0                      0                 466944            0                     0                 1265033216      559939584           0               0                   1497366528          1137704960
+9           always  20%      1030792151   82.177528    0          18.42194  10.94897  8.09244  4.70019  4.02794  3.58040  3.34270  3.16709  3.33134  2.51227   3.69239   3.52755   3.03780   3.34356   3.04335   3.34199   101198513  106450637         1066940692       218396257         GenuineIntel  1285336949  796737942      470475747      link         159865975832   521992227480   15.563            50.816            59.652             115.057            126654345  38471246  74173      108613              74196       0                    676354420736    65.843        16.218       563949536              95076                  4.359                 560644096               thp-swapin  Y                N               0           1194             536                 0                   0                          74196          0               0                        0                0                      0                 479232            0                     0                 763641856       255852544           0               0                   981467136           662907158
+10          always  10%      515396075    102.677193   0          30.62404  12.43815  6.83880  5.22014  6.14832  3.37422  3.99213  3.31241  3.75429  3.51529   3.80271   4.40348   3.32108   3.97604   3.39309   4.32475   128553828  134843885         1208629233       287493855         GenuineIntel  1496123088  994235588      512196832      link         105411935224   395829709588   8.213             30.841            49.847             65.733             96024270   25160845  47743      55866               47862       0                    496374231040    38.675        15.890       257881776              45644                  1.993                 256368640               thp-swapin  Y                N               0           1177             550                 0                   0                          47867          0               0                        0                0                      0                 401408            0                     0                 0               0                   0               0                   478150656           288296108
+Cleaning up processes and FIFOs...

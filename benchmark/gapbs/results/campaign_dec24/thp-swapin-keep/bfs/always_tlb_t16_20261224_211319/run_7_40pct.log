@@ -1,0 +1,16 @@
+============================================================
+Run: 7 | THP: always | Percent: 40% | Limit: 2061584302 bytes
+Date: Thu Dec 24 22:26:37 CET 2026
+============================================================
+  [Reclaim] 2. Triggering deterministic swap-out (memory.high = 0)...
+  [Reclaim] WARNING: Swap-out poll timed out (15s). Anon remaining: 135168 bytes.
+  [Reclaim] 3. Evicting clean physical frames from SwapCached...
+  [Reclaim] 4. Setting memory.max = 2061584302 bytes and memory.high = max...
+Reclaim: 15.548 s | RDMA (link) tx=761600 B rx=6304 B peak tx=0.006 Gb/s | est swap 753664 B
+Resetting Hermit stats...
+Cgroup events BEFORE run:
+low 0
+high 0
+max 10321817
+oom 0
+oom_kill 0

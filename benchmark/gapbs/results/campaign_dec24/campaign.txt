@@ -1,0 +1,9 @@
+campaign: dec24  started Thu Dec 24 12:28:45 CET 2026
+workloads: pr bfs | threads: 8 16 32 48
+config: never             never     0           0          0
+config: 4k-swapin-khuge   always    0           0          1
+config: thp-swapin-khuge  always    1           0          1
+config: thp-swapin        always    1           0          0
+config: thp-swapin-keep   always    1           1          0
+khugepaged (KHUGEPAGED=1): sleep_ms=100 pages=4096 max_ptes_swap=64 defrag=1
+overrides: SCALE= NUM_TRIALS= PERCENTAGES= RECLAIM=

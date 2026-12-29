@@ -1,0 +1,58 @@
+============================================================
+Run: 3 | THP: never | Percent: 80% | Limit: 4123168604 bytes
+Date: Thu Dec 24 16:05:22 CET 2026
+============================================================
+  [Reclaim] 2. Triggering deterministic swap-out (memory.high = 0)...
+  [Reclaim] WARNING: Swap-out poll timed out (15s). Anon remaining: 65536 bytes.
+  [Reclaim] 3. Evicting clean physical frames from SwapCached...
+  [Reclaim] 4. Setting memory.max = 4123168604 bytes and memory.high = max...
+Reclaim: 17.123 s | RDMA (link) tx=121096 B rx=1964 B peak tx=0.001 Gb/s | est swap 118784 B
+Resetting Hermit stats...
+Cgroup events BEFORE run:
+low 0
+high 0
+max 6036751
+oom 0
+oom_kill 0
+Trial Time:          2.16373
+Trial Time:          1.97423
+Trial Time:          1.71127
+Trial Time:          1.92901
+Trial Time:          2.04788
+Trial Time:          2.05737
+Trial Time:          2.08481
+Trial Time:          2.06977
+Trial Time:          2.07549
+Trial Time:          2.04573
+Trial Time:          2.09980
+Trial Time:          2.03370
+Trial Time:          2.11805
+Trial Time:          2.05229
+Trial Time:          2.05227
+Trial Time:          2.12159
+Average Time:        2.03981
+Waiting for input
+THP vmstat delta (thp_fault_alloc thp_fault_fallback thp_collapse_alloc thp_collapse_alloc_failed thp_split_pmd thp_split_page thp_deferred_split_page thp_swpin_clean): 0 0 0 0 0 0 0 0
+khugepaged: pages_collapsed +0, full_scans +0
+cgroup anon/anon_thp/swap bytes: start 65536 0 0 -> end 3862048768 0 0 | anon_thp min/max/mean 0/0/0
+TLB shootdown IPIs (/proc/interrupts): total=8070111 per-cpu=[ 1016510 1016928 1014019 1010243 1005218 1004739 1000810 1001644 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ]
+perf: tlb_flush=9236182 dtlb_walks=1153215330 (load=1050130189 store=103085141 4k=1150443080 2m=4153144)
+RDMA (link): tx=1711318568 B rx=60225324220 B | avg tx=0.416 rx=14.653 Gb/s | peak tx=1.504 rx=18.715 Gb/s
+vmstat delta (pswpin pswpout thp_swpin thp_swpin_fallback thp_swpout thp_swpout_fallback): 14601768 272545 0 0 0 0
+estimated swap traffic (pswpin+pswpout)*4KiB: 60925186048 B (14.823 Gb/s avg)
+
+Cgroup memory.current AFTER run:
+3872653312
+Cgroup memory.events AFTER run:
+low 0
+high 0
+max 6036920
+oom 0
+oom_kill 0
+Hermit stats AFTER run:
+14601768 0 0
+#(On-demand Swapin): 14601768
+#(Prefetch Swapin) : 0
+#(Hiton Swap Cache): 0
+Prefetch Precentage: 0.00
+Prefetch Accuracy  : 0.00
