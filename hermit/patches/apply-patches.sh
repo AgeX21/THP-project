@@ -32,13 +32,25 @@ is_applied() {
     patch -p1 -R --dry-run -s -f < "$HERE/$1" >/dev/null 2>&1
 }
 
+# Patches that edit lines an earlier patch added: once a later one is in, the earlier one no
+# longer reverses cleanly on its own, so count it as applied when any later one is.
+declare -A BUILT_ON_BY=(
+    [hermit-thp-swapin.patch]="hermit-thp-swapin-keep-swap.patch hermit-thp-swapin-debug.patch"
+    [hermit-thp-swapin-keep-swap.patch]="hermit-thp-swapin-debug.patch"
+)
+applied_or_built_on() {
+    is_applied "$1" && return 0
+    local later
+    for later in ${BUILT_ON_BY[$1]:-}; do
+        is_applied "$later" && return 0
+    done
+    return 1
+}
+
 cd "$SRC"
 for p in "${PATCHES[@]}"; do
     f="$HERE/$p"
-    # keep-swap edits lines that hermit-thp-swapin added, so once keep-swap is in, the
-    # swap-in patch no longer reverses cleanly on its own: count it as applied then.
-    if is_applied "$p" ||
-       { [[ $p == hermit-thp-swapin.patch ]] && is_applied hermit-thp-swapin-keep-swap.patch; }; then
+    if applied_or_built_on "$p"; then
         echo "skip   $p (already applied)"
     elif patch -p1 --dry-run -s -f < "$f" >/dev/null 2>&1; then
         patch -p1 -s < "$f"
