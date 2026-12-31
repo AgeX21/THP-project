@@ -1,5 +1,5 @@
 #!/bin/bash
-# Current sweep (Dec 29; the Dec 24 campaign lists are in git b6dfc1a): BFS, 8 threads, 90/50/10 %, thp-swapin vs
+# Current sweep (Dec 31; the Dec 24 campaign lists are in git b6dfc1a): BFS, 8 threads, 100 to 10 %, thp-swapin vs
 # thp-swapin-keep, on a kernel built with hermit-thp-swapin-debug.patch (apply-patches.sh --debug).
 # Its counters (extra summary.csv columns) say why THP swap-ins were skipped or fell back
 # (skip_excl vs fb_recheck) and how long mmap_write_lock was waited for and held.
@@ -21,7 +21,7 @@ set -uo pipefail
 
 WORKLOADS=(bfs)
 THREADS_LIST=(8)
-export PERCENTAGES="${PERCENTAGES:-90 50 10}"
+export PERCENTAGES="${PERCENTAGES:-100 90 80 70 60 50 40 30 20 10}"
 
 # name                THP mode  THP_SWAPIN  KEEP_SWAP  KHUGEPAGED
 CONFIGS=(
