@@ -49,6 +49,9 @@
 #   LABEL=name         configuration name, written to flags.txt and the "config" column
 #   OUT_DIR=path       results directory (default below)
 #   SCALE (25), NUM_TRIALS (16), PERCENTAGES ("100 90 ... 10"): workload size and memory limits
+#   FRESH_PROCESS=1    start a new process (new graph build) for every memory limit. Default 0: one
+#                      process for all limits, where regions that fell back to 4 KB pages at one
+#                      limit can stay that way at the next, so results depend on the sweep order.
 #
 # Huge pages: every THP_SAMPLE_S (default 0.5 s, 0 = off) the cgroup's anon / anon_thp (memory.stat,
 # the cgroup's AnonHugePages), swap use, khugepaged pages_collapsed and the THP vmstat counters go to
@@ -124,6 +127,7 @@ THP_SAMPLE_S="${THP_SAMPLE_S:-0.5}"
 HMT_DIR="/sys/kernel/debug/hermit"
 KHUGE_DIR="/sys/kernel/mm/transparent_hugepage/khugepaged"
 NUM_REPEATS=${#PERCENTAGES[@]}
+FRESH_PROCESS="${FRESH_PROCESS:-0}"
 
 # Max seconds to wait for the next line from the benchmark (a stalled run
 # fails loudly instead of hanging forever).
@@ -556,7 +560,7 @@ apply_config
     printf '%-20s %s\n' "rdma_counters:" "${RDMA_PORTS[*]:-none (estimate only)}"
     printf '%-20s %s\n' "threads:" "$THREADS on CPUs $CPUSET (helper CPUs: ${HELPER_CPUS:-none})"
     printf '%-20s %s\n' "config:" "${LABEL:-none} (THP_SWAPIN=${THP_SWAPIN:-asis} KEEP_SWAP=${KEEP_SWAP:-asis} KHUGEPAGED=${KHUGEPAGED:-asis})"
-    printf '%-20s %s\n' "workload:" "scale=$SCALE trials=$NUM_TRIALS limits=${PERCENTAGES[*]} reclaim=$RECLAIM"
+    printf '%-20s %s\n' "workload:" "scale=$SCALE trials=$NUM_TRIALS limits=${PERCENTAGES[*]} reclaim=$RECLAIM fresh_process=$FRESH_PROCESS"
     printf '%-20s %s\n' "khugepaged:" "$(for f in scan_sleep_millisecs pages_to_scan max_ptes_swap max_ptes_none defrag; do printf '%s=%s ' "$f" "$(cat "$KHUGE_DIR/$f" 2>/dev/null)"; done)"
     printf '%-20s %s\n' "keep_swap:" "$(cat "$HMT_DIR/thp_swapin_keep_swap" 2>/dev/null || echo 'n/a (patch not in kernel)')"
 } | tee -a "$RESULTS_DIR/flags.txt"
@@ -675,34 +679,50 @@ print_separator
 echo "STARTING ${KERNEL_UC} & BUILDING GRAPH"
 print_separator
 
-# Set cgroup to unlimited for the build phase
-echo "max" > "$CGROUP/memory.max"
-echo "max" > "$CGROUP/memory.high"
+# start_benchmark: launch it, build the graph, return once it waits for its first newline.
+start_benchmark() {
+    # Set cgroup to unlimited for the build phase
+    echo "max" > "$CGROUP/memory.max"
+    echo "max" > "$CGROUP/memory.high"
 
-BIN_CMD="OMP_NUM_THREADS=$THREADS taskset -c $CPUSET $BIN -u $SCALE -n $NUM_TRIALS -R $NUM_REPEATS"
-echo "Command: $BIN_CMD"
+    # FRESH_PROCESS=1: two repeats, so the process is still alive (waiting for the second newline)
+    # when the end-of-run memory counters are read; stop_benchmark then ends it.
+    local repeats="$NUM_REPEATS"
+    [[ "$FRESH_PROCESS" == "1" ]] && repeats=2
+    echo "Command: OMP_NUM_THREADS=$THREADS taskset -c $CPUSET $BIN -u $SCALE -n $NUM_TRIALS -R $repeats"
 
-# Launch the kernel backgrounded inside the cgroup, attached to FIFOs
-/bin/bash -c "echo \$\$ > $CGROUP/cgroup.procs && exec env OMP_NUM_THREADS=$THREADS taskset -c $CPUSET $BIN -u $SCALE -n $NUM_TRIALS -R $NUM_REPEATS" < "$FIFO_IN" > "$FIFO_OUT" 2>&1 &
-BIN_PID=$!
+    # Launch the kernel backgrounded inside the cgroup, attached to FIFOs
+    /bin/bash -c "echo \$\$ > $CGROUP/cgroup.procs && exec env OMP_NUM_THREADS=$THREADS taskset -c $CPUSET $BIN -u $SCALE -n $NUM_TRIALS -R $repeats" < "$FIFO_IN" > "$FIFO_OUT" 2>&1 &
+    BIN_PID=$!
 
-# Open file descriptors to keep the pipes open
-exec 3> "$FIFO_IN"
-exec 4< "$FIFO_OUT"
+    # Open file descriptors to keep the pipes open
+    exec 3> "$FIFO_IN"
+    exec 4< "$FIFO_OUT"
+
+    echo "Building graph... waiting for initial prompt..."
+    local got=0 line
+    while IFS= read -t "$BUILD_TIMEOUT" -r line <&4; do
+        echo "$line" | tee -a "$BUILD_LOG"
+        if [[ "$line" =~ "Waiting for input" ]]; then
+            echo "Graph construction complete. ${KERNEL_UC} is paused."
+            got=1
+            break
+        fi
+    done
+    [[ "$got" == "1" ]] || die "No 'Waiting for input' from ${KERNEL_UC} after graph build (exited or timed out)."
+}
+
+# FRESH_PROCESS=1: end the benchmark after its limit; its memory and swap slots are freed on exit.
+stop_benchmark() {
+    kill "$BIN_PID" 2>/dev/null || true
+    wait "$BIN_PID" 2>/dev/null || true
+    BIN_PID=""
+    exec 3>&-
+    exec 4<&-
+}
 
 BUILD_LOG="$RESULTS_DIR/graph_build.log"
-echo "Building graph... waiting for initial prompt..."
-
-GOT_PROMPT=0
-while IFS= read -t "$BUILD_TIMEOUT" -r line <&4; do
-    echo "$line" | tee -a "$BUILD_LOG"
-    if [[ "$line" =~ "Waiting for input" ]]; then
-        echo "Graph construction complete. ${KERNEL_UC} is paused."
-        GOT_PROMPT=1
-        break
-    fi
-done
-[[ "$GOT_PROMPT" == "1" ]] || die "No 'Waiting for input' from ${KERNEL_UC} after graph build (exited or timed out)."
+start_benchmark
 
 # ------------------------------------------------------------
 # Step 2: Run Experiments for each Memory Percentage
@@ -714,6 +734,8 @@ for PCT in "${PERCENTAGES[@]}"; do
     RUN_NUMBER=$((RUN_NUMBER + 1))
     LIMIT_BYTES=$(( BASE_MAX_BYTES * PCT / 100 ))
     RUN_LOG="$RESULTS_DIR/run_${RUN_NUMBER}_${PCT}pct.log"
+
+    [[ "$FRESH_PROCESS" == "1" && $RUN_NUMBER -gt 1 ]] && start_benchmark
 
     print_separator
     echo "RUN $RUN_NUMBER / $NUM_REPEATS (${PCT}% RAM = ${LIMIT_BYTES} bytes)"
@@ -937,6 +959,7 @@ for PCT in "${PERCENTAGES[@]}"; do
         echo "Aborting: run $RUN_NUMBER failed, later runs would not be valid." >&2
         break
     fi
+    [[ "$FRESH_PROCESS" == "1" ]] && stop_benchmark
     sleep 2
 done
 

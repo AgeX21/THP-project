@@ -33,6 +33,14 @@ SWPIN="$(rd $HMT/thp_swapin)"; SPEC="$(rd $HMT/speculative_lock)"
 show thp_swapin "$SWPIN"
 show speculative_lock "$SPEC"
 show keep_swap "$(rd $HMT/thp_swapin_keep_swap)"
+# Every Hermit flag: they reset at boot, and dec24 ran without default-config.sh unnoticed.
+FLAGS=""
+for f in bypass_swapcache batch_swapout vaddr_swapout speculative_io speculative_lock batch_tlb batch_io \
+         batch_account lazy_poll apt_reclaim thp_swapin thp_swapin_keep_swap sthd_cnt reclaim_mode; do
+    FLAGS+="$f=$(rd $HMT/$f) "
+done
+show hermit_flags "$FLAGS"
+show cmdline "$(rd /proc/cmdline)"
 [[ "$SWPIN" == n/a ]] && warn "cannot read $HMT (not root, or not a hermit kernel)"
 [[ "$SWPIN" == Y && "$SPEC" == Y ]] && warn "speculative_lock=Y silently disables THP swap-in"
 

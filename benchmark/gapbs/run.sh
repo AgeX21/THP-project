@@ -1,10 +1,11 @@
 #!/bin/bash
-# Current sweep (Dec 31; the Dec 24 campaign lists are in git b6dfc1a): BFS, 8 threads, 100 to 10 %, thp-swapin vs
-# thp-swapin-keep, on a kernel built with hermit-thp-swapin-debug.patch (apply-patches.sh --debug).
-# Its counters (extra summary.csv columns) say why THP swap-ins were skipped or fell back
-# (skip_excl vs fb_recheck) and how long mmap_write_lock was waited for and held.
+# Current campaign (Dec 31): rerun of dec24 with Hermit's default flags on (hermit/default-config.sh;
+# dec24 ran without them), PR and BFS, 8 and 48 threads, 100 to 10 %, 4 KB vs thp-swapin vs
+# thp-swapin-keep, a fresh process per memory limit. The dec24 lists are in git b6dfc1a.
+# Kernel: patched with apply-patches.sh --debug (extra summary.csv columns: why THP swap-ins were
+# skipped or fell back, and mmap_write_lock wait / hold times).
 #
-#   sudo benchmark/gapbs/run.sh [campaign-name]      (default: a new name with today's date)
+#   sudo benchmark/gapbs/run.sh [campaign-name]      (default: today's date and time)
 #   DRY_RUN=1 benchmark/gapbs/run.sh                 (print the plan, run nothing)
 #
 # Rerun with the same campaign name to resume: finished runs are skipped, failed ones are retried.
@@ -19,12 +20,14 @@
 # Change the lists below to change the campaign.
 set -uo pipefail
 
-WORKLOADS=(bfs)
-THREADS_LIST=(8)
+WORKLOADS=(pr bfs)
+THREADS_LIST=(8 48)
 export PERCENTAGES="${PERCENTAGES:-100 90 80 70 60 50 40 30 20 10}"
+export FRESH_PROCESS="${FRESH_PROCESS:-1}"   # 1: new process per limit, so limits do not affect each other
 
 # name                THP mode  THP_SWAPIN  KEEP_SWAP  KHUGEPAGED
 CONFIGS=(
+    "never             never     0           0          0"   # Hermit with 4 KB pages only
     "thp-swapin        always    1           0          0"   # Hermit whole-THP swap-in
     "thp-swapin-keep   always    1           1          0"   # + keep the swap copy (bandwidth fix)
 )
@@ -43,7 +46,7 @@ REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
 HARNESS="$SCRIPT_DIR/harness/run-gapbs-tlb.sh"
 source "$REPO_ROOT/bash/own.sh"
 
-NAME="${1:-debug_$(date +%Y%m%d_%H%M)}"
+NAME="${1:-$(date +%Y%m%d_%H%M)}"
 CAMPAIGN="$SCRIPT_DIR/results/campaign_${NAME}"
 INDEX="$CAMPAIGN/index.csv"
 CGROUP="/sys/fs/cgroup/hermit"
@@ -77,6 +80,15 @@ if ! grep -q hermitrdma /proc/swaps; then
        (bash/setup-all.sh installs DISK_NAME=hermitdram by default; ALLOW_DRAM=1 to run anyway)"
 fi
 [[ -d "$HMT" ]] || die "$HMT not readable (debugfs not mounted?)"
+# Hermit's flags reset at boot. The harness sets thp_swapin and keep_swap per config, not these.
+BAD_FLAGS=""
+for kv in bypass_swapcache=Y batch_swapout=Y vaddr_swapout=Y speculative_io=Y speculative_lock=N; do
+    got="$(cat "$HMT/${kv%=*}" 2>/dev/null || echo missing)"
+    [[ "$got" == "${kv#*=}" ]] || BAD_FLAGS+=" ${kv%=*}=$got (want ${kv#*=})"
+done
+[[ -z "$BAD_FLAGS" || "${ALLOW_FLAGS:-0}" == "1" ]] ||
+    die "Hermit flags are not the default config:$BAD_FLAGS
+       Run sudo bash/setup-all.sh, or ALLOW_FLAGS=1 to run anyway"
 [[ "${PERF:-1}" == "0" ]] || command -v perf >/dev/null || die "perf not found (install it, or PERF=0 to skip TLB counters)"
 for c in "${CONFIGS[@]}"; do
     read -r _ _ _ keep _ <<<"$c"
@@ -104,7 +116,7 @@ mkdir -p "$CAMPAIGN/logs"
     echo "workloads: ${WORKLOADS[*]} | threads: ${THREADS_LIST[*]}"
     printf 'config: %s\n' "${CONFIGS[@]}"
     echo "khugepaged (KHUGEPAGED=1): sleep_ms=$KHUGE_SLEEP_MS pages=$KHUGE_PAGES max_ptes_swap=$KHUGE_MAX_PTES_SWAP defrag=$KHUGE_DEFRAG"
-    echo "overrides: SCALE=${SCALE:-} NUM_TRIALS=${NUM_TRIALS:-} PERCENTAGES=${PERCENTAGES:-} RECLAIM=${RECLAIM:-}"
+    echo "overrides: SCALE=${SCALE:-} NUM_TRIALS=${NUM_TRIALS:-} PERCENTAGES=${PERCENTAGES:-} RECLAIM=${RECLAIM:-} FRESH_PROCESS=$FRESH_PROCESS"
 } >> "$CAMPAIGN/campaign.txt"
 give_back "$CAMPAIGN"
 
